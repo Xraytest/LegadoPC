@@ -31,7 +31,7 @@
                             <TextBlock x:Name="ThemeToggleText" Text="深色模式" VerticalAlignment="Center" FontSize="13"/>
                         </StackPanel>
                     </Button>
-                    <TextBlock Text="v1.2.0 · Windows 原生阅读器" Style="{StaticResource CaptionText}" Margin="12,8,0,0"/>
+                    <TextBlock Text="v1.2.1 · Windows 原生阅读器" Style="{StaticResource CaptionText}" Margin="12,8,0,0"/>
                 </StackPanel>
 
                 <StackPanel Margin="0,4,0,0">

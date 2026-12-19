@@ -79,6 +79,7 @@ public partial class ReaderWindow : Window
     // 阅读页点击/菜单
     private Point _contentDownPoint;
     private bool _contentDownValid;
+    private bool _menuSyncingTts;
 
     // 全屏
     private bool _fullscreen;
@@ -1739,13 +1740,19 @@ public partial class ReaderWindow : Window
 
     private void TtsSleep_Click(object sender, RoutedEventArgs e)
     {
+        CycleTtsSleep();
+        UpdateTtsUi();
+    }
+
+    private void CycleTtsSleep()
+    {
         var idx = Array.IndexOf(TtsSleepOptions, _ttsSleep);
         if (idx < 0) idx = 0;
         _ttsSleep = TtsSleepOptions[(idx + 1) % TtsSleepOptions.Length];
         if (_tts != null && _tts.IsActive) _tts.SetSleep(_ttsSleep);
-        UpdateTtsUi();
         if (_ttsSleep <= TimeSpan.Zero) ReaderToast("已关闭定时停止");
         else ReaderToast($"定时停止：{_ttsSleep.TotalMinutes:0} 分钟后停止朗读");
+        UpdateReaderMenuTtsIfOpen();
     }
 
     private void ChangeTtsRate(int delta)
@@ -1769,6 +1776,7 @@ public partial class ReaderWindow : Window
         catch { }
         _initializing = false;
         UpdateTtsUi();
+        UpdateReaderMenuTtsIfOpen();
         ReaderToast($"语速：{FormatTtsRate(newRate)}（speakSpeed {CurrentSpeakSpeed():0.#}）");
     }
 
@@ -1815,6 +1823,7 @@ public partial class ReaderWindow : Window
         {
             TtsBar.Visibility = Visibility.Collapsed;
             try { TtsButton.Foreground = (Brush)FindResource("TextSecondary"); } catch { }
+            UpdateReaderMenuTtsIfOpen();
             return;
         }
         TtsBar.Visibility = Visibility.Visible;
@@ -1831,6 +1840,7 @@ public partial class ReaderWindow : Window
         TtsStatusText.Text = $"{stateText} · {sourceName}";
         TtsSpeedText.Text = $"语速 {FormatTtsRate(AppServices.Store.Settings.ttsRate)}";
         TtsSleepButton.Content = _ttsSleep <= TimeSpan.Zero ? "定时" : $"定时 {_ttsSleep.TotalMinutes:0}分";
+        UpdateReaderMenuTtsIfOpen();
     }
 
     private void ApplyTtsHighlight(TtsSentence? sentence)
@@ -2028,21 +2038,90 @@ public partial class ReaderWindow : Window
     {
         var title = _lastResult?.title ?? TopChapterTitle.Text;
         MenuSubText.Text = $"{_book.name} · {title} · 第 {_chapterIndex + 1}/{Math.Max(1, _toc.Count)} 章 · 本章 {ComputePercent() / 10.0:0}%";
-        var ttsActive = _tts != null && _tts.IsActive;
-        MenuTtsText.Text = ttsActive ? (_tts!.IsPaused ? "继续朗读" : "暂停朗读") : "开始朗读";
         var pct = ComputePercent();
         var hasBookmark = _toc.Count > 0 && _chapterIndex >= 0 &&
             AppServices.Store.GetBookmarks(_book.bookUrl).Any(b => b.chapterIndex == _chapterIndex && Math.Abs(b.position - pct) <= 25);
         MenuBookmarkText.Text = hasBookmark ? "移除书签" : "添加书签";
         var themeName = Presets.FirstOrDefault(p => p.Id == AppServices.Store.Settings.readerTheme)?.Name ?? "自定义";
-        MenuThemeText.Text = "切换主题";
-        MenuThemeIcon.Text = _isDarkReader ? "\uE706" : "\uE708";
         MenuThemeText.ToolTip = "当前：" + themeName;
+        MenuThemeIcon.Text = _isDarkReader ? "\uE706" : "\uE708";
+        UpdateReaderMenuTts();
+    }
+
+    private void PopulateMenuTtsSources()
+    {
+        _menuSyncingTts = true;
+        try
+        {
+            var s = AppServices.Store.Settings;
+            var sources = AppServices.Store.HttpTtsSources.Where(x => x.enabled && !string.IsNullOrWhiteSpace(x.url))
+                .OrderBy(x => x.customOrder).ThenBy(x => x.id).ToList();
+            MenuTtsSourceCombo.Items.Clear();
+            if (sources.Count == 0)
+            {
+                MenuTtsSourceCombo.Items.Add(new ComboBoxItem { Content = "（未配置服务，请在 设置 → 朗读 添加）", Tag = 0L });
+                MenuTtsSourceCombo.SelectedIndex = 0;
+                MenuTtsSourceCombo.SelectedIndex = 0;
+            }
+            else
+            {
+                var active = ResolveTtsSource();
+                var selected = 0;
+                for (var i = 0; i < sources.Count; i++)
+                {
+                    MenuTtsSourceCombo.Items.Add(new ComboBoxItem { Content = sources[i].displayName, Tag = sources[i].id });
+                    if (active != null && sources[i].id == active.id) selected = i;
+                }
+                MenuTtsSourceCombo.SelectedIndex = selected;
+            }
+        }
+        finally { _menuSyncingTts = false; }
+    }
+
+    private void UpdateReaderMenuTtsIfOpen()
+    {
+        if (ReaderMenuOverlay != null && ReaderMenuOverlay.Visibility == Visibility.Visible) UpdateReaderMenuTts();
+    }
+
+    private void UpdateReaderMenuTts()
+    {
+        if (MenuTtsStatus == null) return;
+        var ctrl = _tts;
+        var active = ctrl != null && ctrl.IsActive;
+        var sourceName = string.IsNullOrWhiteSpace(ctrl?.ActiveSource?.displayName) ? "TTS 服务" : ctrl!.ActiveSource!.displayName;
+        var prog = _lastTtsProgress;
+        string status;
+        if (active)
+        {
+            var idx = prog == null ? "…" : $"第 {prog.SentenceIndex + 1}/{prog.SentenceCount} 句";
+            if (ctrl!.IsPaused) status = $"已暂停 · {idx} · {sourceName}";
+            else if (prog?.State == TtsPlaybackState.Buffering) status = $"缓冲中 · {idx} · {sourceName}";
+            else status = $"正在朗读 · {idx} · {sourceName}";
+            MenuTtsPlayButton.Content = ctrl.IsPaused ? "继续" : "暂停";
+        }
+        else
+        {
+            status = ctrl?.State switch
+            {
+                TtsPlaybackState.Completed => "朗读完成",
+                TtsPlaybackState.Error => "朗读出错",
+                _ => "未在朗读"
+            };
+            MenuTtsPlayButton.Content = "开始朗读";
+        }
+        MenuTtsStatus.Text = status;
+        MenuTtsPrevButton.IsEnabled = active;
+        MenuTtsNextButton.IsEnabled = active;
+        MenuTtsStopButton.IsEnabled = active;
+        MenuTtsSleepButton.Content = _ttsSleep <= TimeSpan.Zero ? "定时：关" : $"定时：{_ttsSleep.TotalMinutes:0}分";
+        MenuTtsRateText.Text = $"语速 {FormatTtsRate(AppServices.Store.Settings.ttsRate)}（{CurrentSpeakSpeed():0.#}）";
     }
 
     private void OpenReaderMenu()
     {
         CloseDrawers();
+        if (RootGrid.ActualHeight > 200) ReaderMenuCard.MaxHeight = Math.Max(300, RootGrid.ActualHeight - 96);
+        PopulateMenuTtsSources();
         UpdateReaderMenu();
         ReaderMenuOverlay.Visibility = Visibility.Visible;
     }
@@ -2077,8 +2156,57 @@ public partial class ReaderWindow : Window
     private void MenuToc_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); ToggleToc_Click(sender, e); }
     private void MenuBookmarkList_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); BookmarkList_Click(sender, e); }
     private void MenuBookmarkToggle_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); ToggleBookmark(); }
-    private void MenuTts_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); TtsToggle_Click(sender, e); }
     private void MenuSettings_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); ToggleSettings_Click(sender, e); }
+
+    // ---- 阅读菜单：朗读控制区（保持菜单打开，便于连续操作） ----
+    private void MenuTtsPlay_Click(object sender, RoutedEventArgs e)
+    {
+        if (_tts != null && _tts.IsActive) _tts.TogglePause();
+        else StartTtsAtPercent(_lastResult == null ? 0 : ComputePercent());
+        UpdateTtsUi();
+        UpdateReaderMenuTts();
+    }
+
+    private void MenuTtsPrev_Click(object sender, RoutedEventArgs e)
+    {
+        if (_tts != null && _tts.IsActive) _tts.Previous();
+        UpdateReaderMenuTts();
+    }
+
+    private void MenuTtsNext_Click(object sender, RoutedEventArgs e)
+    {
+        if (_tts != null && _tts.IsActive) _tts.Next();
+        UpdateReaderMenuTts();
+    }
+
+    private void MenuTtsStop_Click(object sender, RoutedEventArgs e)
+    {
+        StopTts();
+        UpdateReaderMenuTts();
+    }
+
+    private void MenuTtsSleep_Click(object sender, RoutedEventArgs e) => CycleTtsSleep();
+
+    private void MenuTtsRateDown_Click(object sender, RoutedEventArgs e) => ChangeTtsRate(-1);
+    private void MenuTtsRateUp_Click(object sender, RoutedEventArgs e) => ChangeTtsRate(+1);
+
+    private void MenuTtsSourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_menuSyncingTts) return;
+        if (MenuTtsSourceCombo.SelectedItem is not ComboBoxItem item || item.Tag is not long id || id == 0) return;
+        var s = AppServices.Store.Settings;
+        if (s.ttsSourceId == id) { UpdateReaderMenuTts(); return; }
+        s.ttsSourceId = id;
+        AppServices.Store.SaveSettings();
+        if (_tts != null && _tts.IsActive)
+        {
+            var pct = ComputePercent();
+            StopTts();
+            StartTtsAtPercent(pct, announceErrors: false);
+        }
+        UpdateReaderMenuTts();
+        ReaderToast("已切换朗读服务：" + item.Content);
+    }
     private void MenuFullscreen_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); ToggleFullscreen(); }
     private void MenuCloseReader_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); Close(); }
 
@@ -2242,7 +2370,14 @@ public partial class ReaderWindow : Window
     // ---- 阅读页点击/菜单 测试入口 ----
     internal bool MenuOpenForTest => ReaderMenuOverlay.Visibility == Visibility.Visible;
     internal string MenuSubTextForTest => MenuSubText.Text;
-    internal string MenuTtsTextForTest => MenuTtsText.Text;
+    internal string MenuTtsTextForTest => MenuTtsPlayButton.Content as string ?? "";
+    internal string MenuTtsStatusForTest => MenuTtsStatus.Text;
+    internal string MenuTtsSleepTextForTest => MenuTtsSleepButton.Content as string ?? "";
+    internal string MenuTtsRateTextForTest => MenuTtsRateText.Text;
+    internal int MenuTtsSourceCountForTest => MenuTtsSourceCombo.Items.Count;
+    internal bool MenuTtsPrevEnabledForTest => MenuTtsPrevButton.IsEnabled;
+    internal bool MenuTtsNextEnabledForTest => MenuTtsNextButton.IsEnabled;
+    internal bool MenuTtsStopEnabledForTest => MenuTtsStopButton.IsEnabled;
     internal string MenuBookmarkTextForTest => MenuBookmarkText.Text;
     internal bool TocDrawerOpenForTest => TocPanel.Visibility == Visibility.Visible;
     internal bool SettingsDrawerOpenForTest => SettingsPanel.Visibility == Visibility.Visible;

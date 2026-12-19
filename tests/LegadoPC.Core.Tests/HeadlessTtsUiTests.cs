@@ -69,6 +69,13 @@ public class HeadlessTtsUiTests
         return task.GetAwaiter().GetResult();
     }
 
+    private static void InvokeMenu(object target, string method)
+    {
+        var mi = target.GetType().GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                 ?? throw new Exception("找不到菜单处理方法：" + method);
+        mi.Invoke(target, new object?[] { target, new RoutedEventArgs() });
+    }
+
     [Fact]
     public void Tts_Reader_Headless_FullLifecycle_AndSettingsManagement()
     {
@@ -208,6 +215,82 @@ public class HeadlessTtsUiTests
                 Assert.True(HeadlessUi.WaitUntil(() => fixture.Requests.Any(r => r.Path == "/tts/get" && r.Query["text"] == "后续第一句。"), 5000));
                 HeadlessUi.Render(win.RootForTest, Path.Combine(ShotDir, "t03_reader_tts_chapter2.png"), 1180, 780, 1.0, null);
 
+                // ---------- 阅读菜单内的 TTS 控制区 ----------
+                win.TestTapRatio(0.5);
+                HeadlessUi.Pump(220);
+                Assert.True(win.MenuOpenForTest, "中部点击应打开阅读菜单");
+                Assert.Contains("正在朗读", win.MenuTtsStatusForTest);
+                Assert.Contains("测试TTS服务", win.MenuTtsStatusForTest);
+                Assert.Contains("第 1/2 句", win.MenuTtsStatusForTest);
+                Assert.Equal("暂停", win.MenuTtsTextForTest);
+                Assert.True(win.MenuTtsPrevEnabledForTest && win.MenuTtsNextEnabledForTest && win.MenuTtsStopEnabledForTest);
+                Assert.True(win.MenuTtsSourceCountForTest >= 1);
+                Assert.Contains("语速 +1", win.MenuTtsRateTextForTest);
+                Assert.Contains("6", win.MenuTtsRateTextForTest);
+                Assert.Equal("定时：关", win.MenuTtsSleepTextForTest);
+                HeadlessUi.Layout(win.RootForTest, 1180, 780);
+                HeadlessUi.Pump(250);
+                HeadlessUi.Render(win.RootForTest, Path.Combine(ShotDir, "t06_reader_menu_tts_playing.png"), 1180, 780, 1.0, null);
+
+                // 菜单：暂停 / 继续（朗读条与菜单状态同步）
+                InvokeMenu(win, "MenuTtsPlay_Click");
+                HeadlessUi.Pump(200);
+                Assert.True(win.TtsPausedForTest);
+                Assert.Contains("已暂停", win.MenuTtsStatusForTest);
+                Assert.Equal("继续", win.MenuTtsTextForTest);
+                InvokeMenu(win, "MenuTtsPlay_Click");
+                HeadlessUi.Pump(200);
+                Assert.False(win.TtsPausedForTest);
+                Assert.Contains("正在朗读", win.MenuTtsStatusForTest);
+                Assert.Equal("暂停", win.MenuTtsTextForTest);
+
+                // 菜单：下一句 / 上一句（高亮与句进度联动）
+                var playedMenu = fake.Played.Count;
+                InvokeMenu(win, "MenuTtsNext_Click");
+                Assert.True(HeadlessUi.WaitUntil(() => fake.Played.Count == playedMenu + 1, 8000), "菜单下一句应开始播放下一句");
+                HeadlessUi.Pump(220);
+                Assert.Equal(1, win.TtsSentenceIndexForTest);
+                Assert.Contains("第 2/2 句", win.MenuTtsStatusForTest);
+                Assert.Equal("后续第二句！", win.TtsHighlightedTextForTest);
+                InvokeMenu(win, "MenuTtsPrev_Click");
+                Assert.True(HeadlessUi.WaitUntil(() => fake.Played.Count == playedMenu + 2, 8000), "菜单上一句应重新播放上一句");
+                HeadlessUi.Pump(220);
+                Assert.Equal(0, win.TtsSentenceIndexForTest);
+                Assert.Contains("第 1/2 句", win.MenuTtsStatusForTest);
+                Assert.Equal("后续第一句。", win.TtsHighlightedTextForTest);
+
+                // 菜单：语速 −/+（0 ↔ +1）
+                InvokeMenu(win, "MenuTtsRateDown_Click");
+                HeadlessUi.Pump(150);
+                Assert.Equal(0, AppServices.Store.Settings.ttsRate);
+                Assert.Contains("语速 0", win.MenuTtsRateTextForTest);
+                Assert.Contains("5", win.MenuTtsRateTextForTest);
+                InvokeMenu(win, "MenuTtsRateUp_Click");
+                HeadlessUi.Pump(150);
+                Assert.Equal(1, AppServices.Store.Settings.ttsRate);
+                Assert.Contains("语速 +1", win.MenuTtsRateTextForTest);
+                Assert.Contains("6", win.MenuTtsRateTextForTest);
+
+                // 菜单：定时循环 15 → 30 → 60 → 关
+                InvokeMenu(win, "MenuTtsSleep_Click");
+                HeadlessUi.Pump(90);
+                Assert.Equal("定时：15分", win.MenuTtsSleepTextForTest);
+                InvokeMenu(win, "MenuTtsSleep_Click");
+                HeadlessUi.Pump(90);
+                Assert.Equal("定时：30分", win.MenuTtsSleepTextForTest);
+                InvokeMenu(win, "MenuTtsSleep_Click");
+                HeadlessUi.Pump(90);
+                Assert.Equal("定时：60分", win.MenuTtsSleepTextForTest);
+                InvokeMenu(win, "MenuTtsSleep_Click");
+                HeadlessUi.Pump(90);
+                Assert.Equal("定时：关", win.MenuTtsSleepTextForTest);
+
+                // 关闭菜单后朗读继续
+                InvokeMenu(win, "CloseMenu_Click");
+                HeadlessUi.Pump(150);
+                Assert.False(win.MenuOpenForTest);
+                Assert.Equal(TtsPlaybackState.Playing, win.TtsStateForTest);
+
                 // 夜间主题下重绘后仍保持朗读与高亮
                 win.TestApplyThemePreset("night");
                 HeadlessUi.Pump(700);
@@ -227,6 +310,30 @@ public class HeadlessTtsUiTests
                 Assert.False(win.TtsBarVisibleForTest);
                 Assert.Equal("", win.TtsHighlightedTextForTest);
                 Assert.Contains("全书朗读完毕", win.ToastTextForTest);
+
+                // 菜单：朗读完成状态 → 菜单内开始朗读 → 菜单内停止
+                win.TestTapRatio(0.5);
+                HeadlessUi.Pump(200);
+                Assert.True(win.MenuOpenForTest);
+                Assert.Equal("朗读完成", win.MenuTtsStatusForTest);
+                Assert.Equal("开始朗读", win.MenuTtsTextForTest);
+                Assert.False(win.MenuTtsPrevEnabledForTest);
+                var playedRestart = fake.Played.Count;
+                InvokeMenu(win, "MenuTtsPlay_Click");
+                Assert.True(HeadlessUi.WaitUntil(() => fake.Played.Count == playedRestart + 1, 10000), "菜单内开始朗读应播放音频：" + win.MenuTtsStatusForTest + " / " + win.ToastTextForTest);
+                HeadlessUi.Pump(250);
+                Assert.Contains("正在朗读", win.MenuTtsStatusForTest);
+                Assert.Equal("暂停", win.MenuTtsTextForTest);
+                Assert.True(win.MenuTtsStopEnabledForTest);
+                InvokeMenu(win, "MenuTtsStop_Click");
+                HeadlessUi.Pump(250);
+                Assert.Equal("未在朗读", win.MenuTtsStatusForTest);
+                Assert.Equal("开始朗读", win.MenuTtsTextForTest);
+                Assert.False(win.TtsBarVisibleForTest);
+                Assert.Equal("", win.TtsHighlightedTextForTest);
+                InvokeMenu(win, "CloseMenu_Click");
+                HeadlessUi.Pump(150);
+                Assert.False(win.MenuOpenForTest);
                 win.TestCloseSimulate();
 
                 // ---------- 设置页：TTS 服务管理 / 编辑测试 / 试听 ----------

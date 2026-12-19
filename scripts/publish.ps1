@@ -1,6 +1,6 @@
 ﻿. (Join-Path $PSScriptRoot "_common.ps1")
 $dotnet = Get-DotnetExe
-$version = "1.2.0"
+$version = "1.2.1"
 $dist = Join-Path $RepoRoot "dist"
 $outDir = Join-Path $dist "win-x64"
 $zipPath = Join-Path $dist "LegadoPC-$version-win-x64.zip"

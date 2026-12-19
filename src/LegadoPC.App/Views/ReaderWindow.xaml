@@ -397,96 +397,138 @@
         </Border>
 
         <!-- 阅读菜单（单击页面中部 / 右键 / 顶栏菜单按钮打开） -->
-        <Border x:Name="ReaderMenuOverlay" Grid.Row="1" Grid.RowSpan="2" Visibility="Collapsed" Background="#66000000" Panel.ZIndex="20"
+        <Border x:Name="ReaderMenuOverlay" Grid.Row="1" Grid.RowSpan="2" Visibility="Collapsed" Background="#73000000" Panel.ZIndex="20"
                 MouseLeftButtonDown="ReaderMenuBackdrop_MouseDown">
             <Border x:Name="ReaderMenuCard" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1" CornerRadius="16"
-                    Width="620" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24,20" MouseLeftButtonDown="ReaderMenuCard_MouseDown"
+                    Width="660" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="0" MouseLeftButtonDown="ReaderMenuCard_MouseDown"
                     AutomationProperties.AutomationId="ReaderMenuPanel">
                 <Border.Effect>
-                    <DropShadowEffect BlurRadius="32" ShadowDepth="6" Opacity="0.35" Color="Black"/>
+                    <DropShadowEffect BlurRadius="36" ShadowDepth="8" Opacity="0.4" Color="Black"/>
                 </Border.Effect>
-                <StackPanel>
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="阅读菜单" FontSize="19" FontWeight="SemiBold"/>
-                            <TextBlock x:Name="MenuSubText" Style="{StaticResource MutedText}" Margin="0,6,0,0" TextWrapping="Wrap" AutomationProperties.AutomationId="ReaderMenuSubText"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="24,20,24,16">
+                        <!-- 头部 -->
+                        <Grid>
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource AccentSoft}">
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE736;" FontSize="14" Foreground="{DynamicResource Accent}"/>
+                                    </Border>
+                                    <TextBlock Text="阅读菜单" FontSize="19" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="MenuSubText" Style="{StaticResource MutedText}" Margin="0,9,0,0" TextWrapping="Wrap" AutomationProperties.AutomationId="ReaderMenuSubText"/>
+                            </StackPanel>
+                            <Button Style="{StaticResource IconButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Click="CloseMenu_Click" ToolTip="关闭菜单 (Esc)">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE711;" FontSize="12"/>
+                            </Button>
+                        </Grid>
+
+                        <!-- 常用操作 -->
+                        <TextBlock Text="常用操作" Style="{StaticResource CaptionText}" Margin="2,16,0,8"/>
+                        <UniformGrid Columns="4" Margin="-4,0,-4,4">
+                            <Button Style="{StaticResource ReaderMenuTile}" Click="MenuToc_Click" AutomationProperties.AutomationId="MenuTocButton">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE8FD;" FontSize="18"/>
+                                    <TextBlock Text="目录" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource ReaderMenuTile}" Click="MenuBookmarkList_Click" AutomationProperties.AutomationId="MenuBookmarkListButton">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE734;" FontSize="18"/>
+                                    <TextBlock Text="书签列表" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource ReaderMenuTile}" Click="MenuBookmarkToggle_Click" AutomationProperties.AutomationId="MenuBookmarkToggleButton">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE718;" FontSize="18"/>
+                                    <TextBlock x:Name="MenuBookmarkText" Text="添加书签" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource ReaderMenuTile}" Click="MenuSettings_Click" AutomationProperties.AutomationId="MenuSettingsButton">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="Aa" FontWeight="SemiBold" FontSize="17" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="阅读设置" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource ReaderMenuTile}" Click="MenuTheme_Click" AutomationProperties.AutomationId="MenuThemeButton">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock x:Name="MenuThemeIcon" Style="{StaticResource Icon}" Text="&#xE706;" FontSize="18"/>
+                                    <TextBlock x:Name="MenuThemeText" Text="切换主题" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource ReaderMenuTile}" Click="MenuFullscreen_Click" AutomationProperties.AutomationId="MenuFullscreenButton">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE740;" FontSize="18"/>
+                                    <TextBlock Text="全屏" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource ReaderMenuTile}" Click="MenuCache_Click" AutomationProperties.AutomationId="MenuCacheButton">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE896;" FontSize="18"/>
+                                    <TextBlock Text="缓存后续" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource ReaderMenuTile}" Click="MenuCloseReader_Click" AutomationProperties.AutomationId="MenuCloseReaderButton">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE72B;" FontSize="18"/>
+                                    <TextBlock Text="返回书架" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+
+                        <!-- 章节 -->
+                        <TextBlock Text="章节" Style="{StaticResource CaptionText}" Margin="2,14,0,8"/>
+                        <UniformGrid Columns="2" Margin="-4,0,-4,4">
+                            <Button Style="{StaticResource ReaderMenuTile}" Click="MenuPrevChapter_Click" AutomationProperties.AutomationId="MenuPrevChapterButton">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE76B;" FontSize="15"/>
+                                    <TextBlock Text="上一章" FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource ReaderMenuTile}" Click="MenuNextChapter_Click" AutomationProperties.AutomationId="MenuNextChapterButton">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="下一章" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="15"/>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+
+                        <!-- 朗读（HTTP TTS 服务） -->
+                        <Grid Margin="2,14,0,8">
+                            <TextBlock Text="朗读（HTTP TTS 服务）" Style="{StaticResource SectionTitle}" FontSize="13.5"/>
+                            <TextBlock x:Name="MenuTtsStatus" Style="{StaticResource CaptionText}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       Text="未在朗读" AutomationProperties.AutomationId="MenuTtsStatus"/>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="服务" FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                            <ComboBox x:Name="MenuTtsSourceCombo" Grid.Column="2" Style="{StaticResource Combo}" Height="34" SelectionChanged="MenuTtsSourceCombo_SelectionChanged" AutomationProperties.AutomationId="MenuTtsSourceCombo"/>
+                        </Grid>
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button x:Name="MenuTtsPlayButton" Content="开始朗读" Style="{StaticResource AccentButton}" Padding="16,7" FontSize="12.5" Click="MenuTtsPlay_Click" AutomationProperties.AutomationId="MenuTtsPlayButton"/>
+                            <Button x:Name="MenuTtsPrevButton" Content="上一句" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12.5" Margin="8,0,0,0" Click="MenuTtsPrev_Click" AutomationProperties.AutomationId="MenuTtsPrevButton"/>
+                            <Button x:Name="MenuTtsNextButton" Content="下一句" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12.5" Margin="6,0,0,0" Click="MenuTtsNext_Click" AutomationProperties.AutomationId="MenuTtsNextButton"/>
+                            <Button x:Name="MenuTtsStopButton" Content="停止" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12.5" Margin="6,0,0,0" Click="MenuTtsStop_Click" AutomationProperties.AutomationId="MenuTtsStopButton"/>
+                            <Border Width="1" Height="18" Background="{DynamicResource BorderSubtle}" Margin="10,0,8,0" VerticalAlignment="Center"/>
+                            <Button x:Name="MenuTtsSleepButton" Content="定时：关" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12.5" Click="MenuTtsSleep_Click" ToolTip="定时停止：关 / 15 / 30 / 60 分钟" AutomationProperties.AutomationId="MenuTtsSleepButton"/>
+                        </WrapPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="语速" FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="2,0,8,0"/>
+                            <Button Content="−" FontSize="14" FontWeight="SemiBold" Style="{StaticResource IconButton}" Width="28" Height="28" Click="MenuTtsRateDown_Click" ToolTip="降低语速（speakSpeed -1）" AutomationProperties.AutomationId="MenuTtsRateDownButton"/>
+                            <TextBlock x:Name="MenuTtsRateText" Text="语速 0（5）" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="4,0" MinWidth="130" TextAlignment="Center" AutomationProperties.AutomationId="MenuTtsRateText"/>
+                            <Button Content="+" FontSize="14" FontWeight="SemiBold" Style="{StaticResource IconButton}" Width="28" Height="28" Click="MenuTtsRateUp_Click" ToolTip="提高语速（speakSpeed +1）" AutomationProperties.AutomationId="MenuTtsRateUpButton"/>
+                            <TextBlock Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="8,0,0,0" Text="speakSpeed = 5 + 语速（0~10）"/>
                         </StackPanel>
-                        <Button Style="{StaticResource IconButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Click="CloseMenu_Click" ToolTip="关闭菜单 (Esc)">
-                            <TextBlock Style="{StaticResource Icon}" Text="&#xE711;" FontSize="12"/>
-                        </Button>
-                    </Grid>
-                    <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="0,14,0,14"/>
-                    <UniformGrid Columns="4">
-                        <Button Style="{StaticResource ReaderMenuTile}" Click="MenuToc_Click" AutomationProperties.AutomationId="MenuTocButton">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE8FD;" FontSize="18"/>
-                                <TextBlock Text="目录" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ReaderMenuTile}" Click="MenuBookmarkList_Click" AutomationProperties.AutomationId="MenuBookmarkListButton">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE734;" FontSize="18"/>
-                                <TextBlock Text="书签列表" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ReaderMenuTile}" Click="MenuBookmarkToggle_Click" AutomationProperties.AutomationId="MenuBookmarkToggleButton">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE718;" FontSize="18"/>
-                                <TextBlock x:Name="MenuBookmarkText" Text="添加书签" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ReaderMenuTile}" Click="MenuTts_Click" AutomationProperties.AutomationId="MenuTtsButton">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE768;" FontSize="18"/>
-                                <TextBlock x:Name="MenuTtsText" Text="开始朗读" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ReaderMenuTile}" Click="MenuSettings_Click" AutomationProperties.AutomationId="MenuSettingsButton">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="Aa" FontWeight="SemiBold" FontSize="17" HorizontalAlignment="Center"/>
-                                <TextBlock Text="阅读设置" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ReaderMenuTile}" Click="MenuTheme_Click" AutomationProperties.AutomationId="MenuThemeButton">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock x:Name="MenuThemeIcon" Style="{StaticResource Icon}" Text="&#xE706;" FontSize="18"/>
-                                <TextBlock x:Name="MenuThemeText" Text="切换主题" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ReaderMenuTile}" Click="MenuFullscreen_Click" AutomationProperties.AutomationId="MenuFullscreenButton">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE740;" FontSize="18"/>
-                                <TextBlock Text="全屏" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ReaderMenuTile}" Click="MenuCache_Click" AutomationProperties.AutomationId="MenuCacheButton">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE896;" FontSize="18"/>
-                                <TextBlock Text="缓存后续" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ReaderMenuTile}" Click="MenuPrevChapter_Click" AutomationProperties.AutomationId="MenuPrevChapterButton">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE76B;" FontSize="18"/>
-                                <TextBlock Text="上一章" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ReaderMenuTile}" Click="MenuNextChapter_Click" AutomationProperties.AutomationId="MenuNextChapterButton">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="18"/>
-                                <TextBlock Text="下一章" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ReaderMenuTile}" Click="MenuCloseReader_Click" AutomationProperties.AutomationId="MenuCloseReaderButton">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE72B;" FontSize="18"/>
-                                <TextBlock Text="返回书架" FontSize="12.5" Margin="0,7,0,0" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                    </UniformGrid>
-                    <TextBlock Style="{StaticResource CaptionText}" Margin="2,14,2,0" TextWrapping="Wrap"
-                               Text="操作提示：单击页面左/右侧翻页（滚动模式下翻一屏）；单击页面中部打开/关闭本菜单；右键页面或顶栏 ⋯ 按钮也可打开菜单；点击菜单外空白或按 Esc 关闭。"/>
-                </StackPanel>
+
+                        <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="0,14,0,10"/>
+                        <TextBlock Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="2,0,2,0"
+                                   Text="单击正文左/右侧翻页（滚动模式翻一屏） · 单击中部、右键正文或按 M 打开/关闭菜单 · 点击空白或 Esc 关闭"/>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
         </Border>
     </Grid>

@@ -232,6 +232,13 @@ public class HeadlessUiTests
                 Assert.Contains("第一章 启程", win.MenuSubTextForTest);
                 Assert.Contains("第 1/2 章", win.MenuSubTextForTest);
                 Assert.Equal("开始朗读", win.MenuTtsTextForTest);
+                Assert.Equal("未在朗读", win.MenuTtsStatusForTest);
+                Assert.Equal("定时：关", win.MenuTtsSleepTextForTest);
+                Assert.Equal("语速 0（5）", win.MenuTtsRateTextForTest);
+                Assert.True(win.MenuTtsSourceCountForTest >= 1);
+                Assert.False(win.MenuTtsPrevEnabledForTest);
+                Assert.False(win.MenuTtsNextEnabledForTest);
+                Assert.False(win.MenuTtsStopEnabledForTest);
                 Assert.Equal("添加书签", win.MenuBookmarkTextForTest);
                 HeadlessUi.Layout(win.RootForTest, 1180, 780);
                 HeadlessUi.Pump(250);
@@ -288,13 +295,17 @@ public class HeadlessUiTests
                 Assert.False(win.SettingsDrawerOpenForTest);
                 Assert.Equal(1, win.MasterPageForTest);
 
-                // 菜单：开始朗读（未配置服务提示）
+                // 菜单：开始朗读（未配置服务提示；菜单保持打开以便继续操作）
                 win.TestTapRatio(0.5);
                 HeadlessUi.Pump(120);
-                InvokeMenuHandler(win, "MenuTts_Click");
+                InvokeMenuHandler(win, "MenuTtsPlay_Click");
                 HeadlessUi.Pump(250);
-                Assert.False(win.MenuOpenForTest);
+                Assert.True(win.MenuOpenForTest);
                 Assert.Contains("尚未配置 HTTP TTS 服务", win.ToastTextForTest);
+                Assert.Equal("未在朗读", win.MenuTtsStatusForTest);
+                InvokeMenuHandler(win, "CloseMenu_Click");
+                HeadlessUi.Pump(150);
+                Assert.False(win.MenuOpenForTest);
 
                 // 右键打开 / 右键关闭；顶栏菜单按钮切换；中部再次点击关闭
                 win.TestRightClick();
