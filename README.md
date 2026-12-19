@@ -1,109 +1,212 @@
 # 开源阅读 · Legado PC
 
-把 [Legado / 开源阅读](https://github.com/CCSSNE/legado)（Android 小说阅读器）的核心能力，以 **原生 Windows 桌面软件** 的形式重新实现。
+> 把 [Legado / 开源阅读](https://github.com/CCSSNE/legado)（Android 小说阅读器）的核心能力，以 **原生 Windows 桌面软件** 的形式重新实现。
 
-- **技术栈**：C# / .NET 9 / WPF（Windows Presentation Foundation），界面与排版使用 WPF 原生控件与 FlowDocument 渲染；朗读通过 HTTP 请求 Web TTS 服务获取音频，由 WPF MediaPlayer（Windows Media Foundation）播放。
-- **不使用任何类 Web 技术**：没有 Electron、WebView2、Tauri、CEF 或浏览器内核，也不使用 HTML/CSS/JS 编写界面（书源规则里的 JavaScript 由纯 .NET 的 Jint 解释器执行，与浏览器无关）。
-- **平台**：Windows 10 / 11（x64），无需 Android 环境。
-- **许可证**：GNU GPL v3（与上游 Legado 一致），规则语义与部分算法移植自 Legado（原仓库源码快照保存在 `reference/legado-android/` 供对照，只读参考）。
+**C# · .NET 9 · WPF** ｜ **Windows 10 / 11 x64** ｜ **不含 Electron / WebView / 浏览器内核** ｜ **GPL-3.0**
+
+[项目文档](docs/README.md) · [架构说明](docs/ARCHITECTURE.md) · [兼容性说明](docs/COMPATIBILITY.md) · [测试报告](docs/TEST_REPORT.md) · [交付状态](docs/STATUS.md)
 
 ---
 
-## 功能一览
+## 界面预览
 
-| 模块 | 能力 |
+| 书架（浅色） | 搜索（多源合并） |
 | --- | --- |
-| **书架** | 网格 / 列表视图、封面缓存、继续阅读横幅、置顶、书架分组（自定义标签）、分组筛选、关键字筛选、多种排序、拖拽导入 TXT/EPUB、移除（不删除本地文件） |
-| **本地书籍** | TXT（UTF-8 / UTF-16 / GBK / GB18030 自动识别，章节正则切分，无标题长文自动分节）、EPUB（OPF 元数据、NCX / EPUB3 Nav 目录、正文与图片提取、封面） |
-| **书源** | 完整 Legado 书源 JSON（对象或字符串两种规则写法均可）、启用/停用、分组筛选、搜索、新建/编辑 JSON 编辑器（格式化、还原、复制）、**书源测试**（搜索 / 发现 / 详情 / 目录 / 正文 逐步校验与耗时）、文件 / 剪贴板 / 网址导入、导出、规则速查说明 |
-| **搜索** | 多书源并发搜索（线程数可调）、结果增量合并（同名同作者合并来源标签，可点击切换来源）、精确/包含匹配排序、搜索历史、取消搜索、加入书架、详情预览 |
-| **发现** | 按书源浏览 `exploreUrl` 分类（`名称::地址` 或 JSON 数组 / JS）、分类切换、翻页、封面卡片、详情预览与加入书架 |
-| **阅读器** | 仿真翻页与上下滚动两种模式、FlowDocument 高质量中文排版（首行缩进、两端对齐、行高/段距/字号/字体/版心宽度/加粗）、5 套配色 + 自定义背景/文字颜色、目录抽屉（搜索 / 缓存标记）、阅读设置抽屉、进度滑块与页码/百分比、自动缓存后续章节、书签（添加/移除/列表跳转/删除）、简繁转换（Windows NLS）、快捷键、全屏（F11）、阅读时长统计、进度记忆与恢复 |
-| **正文处理** | Legado 正文规则、多页正文自动续抓、`replaceRegex`、重复章节标题去除、替换净化（标题/正文作用域、限定与排除范围、正则/普通文本、测试工具、导入导出） |
-| **朗读（HTTP TTS）** | 通过请求用户配置的 HTTP TTS 服务（GET/POST、URL/请求体模板 `{{speakText}}`/`{{speakSpeed}}`、请求头、内容类型校验）获取音频并由 Windows 原生 MediaPlayer 播放，不使用系统语音；句子切分、预取与缓存、暂停/继续/停止、上一句/下一句、语速 ±、定时停止（15/30/60 分钟）、自动续读下一章、当前句高亮与自动翻页/滚动跟随、朗读设置抽屉、服务管理/导入导出/测试/试听 |
-| **订阅** | RSS 2.0 / Atom / JSON Feed 抓取解析、订阅源管理与刷新、未读/收藏筛选、文章阅读、收藏、打开原文（系统浏览器） |
-| **设置与数据** | 浅色/深色/跟随系统主题、阅读排版实时预览、网络设置（UA / 超时 / 线程 / 代理）、**朗读设置**（HTTP TTS 服务列表/添加/编辑/删除/导入导出/测试/试听、语速/音量/预取/自动续章/高亮/跟随、朗读缓存清理）、缓存统计与清理、数据目录、ZIP 备份导出与恢复（书籍、书源、TTS 服务、替换规则、书签、订阅、设置、封面） |
+| ![书架](docs/screenshots/v01_bookshelf_light.png) | ![搜索](docs/screenshots/v03_search_light.png) |
 
-> 软件不内置任何书源或内容；与 Legado 一样由用户自行导入书源（Legado 书源 JSON 格式）或本地书籍。
+| 阅读器（纸墨） | 朗读（HTTP TTS 控制条 + 句高亮） |
+| --- | --- |
+| ![阅读器](docs/screenshots/r01_reader_paper.png) | ![朗读](docs/screenshots/t01_reader_tts_playing.png) |
+
+| 设置 · HTTP TTS 服务 | 书源编辑与测试 |
+| --- | --- |
+| ![设置-朗读](docs/screenshots/t10_settings_tts.png) | ![书源编辑](docs/screenshots/d01_source_editor.png) |
+
+> 更多截图见 [docs/misc/legado-pc/screenshots](docs/screenshots)（35 张，均为真实界面离屏渲染）。
 
 ---
 
-## 运行
+## 这是什么
+
+Legado PC 是一个面向 Windows 的原生小说阅读器：
+
+- **书源驱动**：兼容 Legado 书源 JSON 与规则语法，由用户导入自己的书源；搜索、发现、详情、目录、正文全部由规则引擎解析。
+- **本地阅读**：支持导入 TXT 与 EPUB，配合排版、主题、目录、书签、进度恢复、阅读时长统计。
+- **朗读（HTTP TTS）**：按句请求用户配置的在线 TTS 服务获取音频并原生播放，**不调用系统语音合成**。
+- **纯原生实现**：界面全部为 WPF 原生控件与 FlowDocument；规则/模板中的 JavaScript 由纯 .NET 的 Jint 解释器执行，与浏览器无关。
+- **不内置任何书源、TTS 服务或内容**（与 Legado 一致，内容来源由用户自行配置）。
+
+### v1.1.0 更新
+
+- 朗读完整重做为 **HTTP TTS 服务**：服务管理/测试/试听、逐句请求与预取缓存、朗读控制条、当前句高亮与自动翻页/滚动跟随、语速/音量/定时、自动续章；移除 `System.Speech` 系统语音。
+- 新增 15 项 TTS 自动测试，全量 **57 / 57** 通过。
+
+---
+
+## 功能特性
+
+### 书架与本地书籍
+
+- 网格 / 列表视图、封面缓存、继续阅读横幅、置顶、自定义分组标签、分组/关键字筛选、多种排序。
+- 拖拽文件或文件夹导入；移除书架不删除本地文件。
+- **TXT**：UTF-8 / UTF-16 / GBK / GB18030 自动识别，章节自动切分（前言、无标题长文自动分节）。
+- **EPUB**：OPF 元数据、NCX / EPUB3 Nav 目录、封面、正文与图片提取。
+
+### 书源与搜索
+
+- 完整 Legado 书源 JSON（规则字段可为对象或 JSON 字符串）：启用/停用、分组、搜索。
+- 书源编辑器：JSON 格式化 / 还原 / 复制；**书源测试**依次校验搜索、发现、详情、目录、正文并显示耗时与结果；规则速查说明。
+- 文件 / 剪贴板 / 网址导入，导出；**内置兼容**：`@CSS:`、`@XPath:` / `/`、`@Json:` / JSONPath、`@js:` / `<js>` / `{{JS}}`、`@put/@get`、`$n`、`##正则##替换`、传统选择器与索引、URL 模板/分页/`,{JSON}` 请求选项等。
+- 多书源并发搜索、同名结果合并与来源切换、精确/包含匹配排序、搜索历史、取消搜索。
+- 发现页按书源分类浏览、翻页、详情预览与加入书架。
+- 详情页：更新详情与目录、缓存全部章节、切换书源（候选搜索与失败回滚）、书架分组。
+
+### 阅读器
+
+- 仿真翻页 / 上下滚动双模式，FlowDocument 中文排版（缩进、两端对齐、行高、段距、字号、字体、版心宽度、加粗）。
+- 5 套阅读主题（纸墨 / 素白 / 护眼 / 羊皮 / 夜间）+ 自定义背景/文字颜色。
+- 目录抽屉（章节搜索、缓存标记）、设置抽屉、进度滑块与页码/百分比、自动缓存后续章节。
+- 书签（添加/移除/列表跳转/删除）、简繁转换（Windows 原生 NLS）、全屏（F11）、进度记忆与恢复、阅读时长统计。
+
+### 朗读（HTTP TTS 服务，不使用系统语音）
+
+- 在「设置 → 朗读（HTTP TTS 服务）」管理服务：添加 / 编辑 / 删除 / 启用 / 设为当前 / 导入导出；服务编辑窗口支持一键填入 GET / POST JSON 示例模板、**测试服务**（真实请求并显示耗时、Content-Type、大小、格式）。
+- 模板变量：`{{speakText}}`（当前句）、`{{speakSpeed}}`（0~10，= 5 + 语速）及任意 JS 表达式（如 `{{encodeURIComponent(speakText)}}`、`{{JSON.stringify(speakText)}}`）。
+- 支持 GET / POST、请求头 JSON、JSON / 表单 / 文本请求体、超时、内容类型校验正则；`application/json`、`text/*` 或空响应视为错误并展示服务端消息。
+- 播放格式：**MP3 / WAV / M4A / WMA**（Windows Media Foundation 原生播放）。
+- 朗读控制条：状态（服务名与句进度 / 缓冲 / 暂停）、上一句、暂停/继续、下一句、下一章、停止、语速 −/+、定时停止（关 / 15 / 30 / 60 分钟）。
+- 当前朗读句高亮并自动翻页/滚动跟随；读完自动续读下一章；全书读完提示；手动切换章节保持朗读。
+- 逐句预取 + 磁盘缓存（上限 256MB，可清理）、请求失败重试、单句失败跳过并提示、连续 5 次失败停止。
+
+### 替换净化、订阅与设置
+
+- **替换净化**：标题/正文作用域、正则/普通文本、限定与排除范围、测试工具、导入导出；非法正则不影响其他规则。
+- **订阅**：RSS 2.0 / Atom / JSON Feed，三栏阅读、未读/收藏筛选、收藏、打开原文。
+- **设置**：浅色 / 深色 / 跟随系统、排版实时预览、网络设置（User-Agent / 超时 / 搜索线程 / HTTP 代理）、朗读设置（服务、语速、音量、预取、自动续章、高亮、跟随）、缓存统计与清理、ZIP 备份导出与恢复（书籍、书源、TTS 服务、替换规则、书签、订阅、设置、封面）。
+
+---
+
+## 下载与运行
+
+1. 解压 `dist/LegadoPC-1.1.0-win-x64.zip`（或使用 `dist/win-x64/` 目录）。
+2. 运行 `LegadoPC.exe`。发布包为**自包含**（已含 .NET 9 运行时），无需安装 .NET 或 Android 环境。
+3. 默认数据目录：`%LOCALAPPDATA%\LegadoPC`；可指定独立目录：
 
 ```powershell
-# 直接运行构建产物（需 .NET 9 Desktop Runtime；发布包已自带运行时）
-.\dist\win-x64\LegadoPC.exe
-
-# 指定独立数据目录（默认 %LOCALAPPDATA%\LegadoPC）
-.\dist\win-x64\LegadoPC.exe --data-dir D:\MyLegadoData
+.\LegadoPC.exe --data-dir D:\MyLegadoData
 ```
 
-数据目录结构：`books.json`、`sources.json`、`tts_sources.json`、`replace_rules.json`、`bookmarks.json`、`rss_*.json`、`settings.json`、`reading_sessions.json`、`cookies.json`、`chapters/`（目录与章节缓存）、`covers/`（封面/图片缓存）、`cache/tts/`（朗读音频缓存）。
+数据目录包含：`books.json`、`sources.json`、`tts_sources.json`、`replace_rules.json`、`bookmarks.json`、`rss_sources.json`、`rss_articles.json`、`settings.json`、`reading_sessions.json`、`cookies.json`、`chapters/`、`covers/`、`cache/tts/`。
 
-### HTTP TTS 服务配置
+---
 
-「设置 → 朗读（HTTP TTS 服务）」→ 添加服务：
+## 快速上手
 
-- **GET 模板**：`https://tts.example.com/speech?text={{encodeURIComponent(speakText)}}&speed={{speakSpeed}}`
-- **POST JSON 模板**：地址 `https://tts.example.com/v1/audio/speech`，请求体 `{"text": {{JSON.stringify(speakText)}}, "speed": {{speakSpeed}}, "format": "mp3"}`
-- `{{speakText}}` 为当前句文本，`{{speakSpeed}}` 为语速（0~10，等于 5 + 语速设置）；可直接写 `{{speakText}}`（自动 URL 编码）或使用任意 JS 表达式；请求头支持 JSON 对象（如 `{"Authorization":"Bearer ..."}`）。
-- 服务需返回 MP3 / WAV / M4A / WMA 音频流；`application/json`、`text/*` 响应或空响应视为错误并提示服务端内容；可用内容类型校验正则进一步限制。
-- 在服务编辑窗口可直接“测试服务”（真实请求并显示耗时、Content-Type、大小与格式），在设置页可“试听选中服务”。
+### 1. 导入书源
+
+「书源」页 → 文件导入 / 剪贴板导入（复制 Legado 书源 JSON）/ 网址导入 / 新建书源。保存后可在编辑窗口点击「开始测试」验证搜索→发现→详情→目录→正文是否可用。
+
+### 2. 搜索与阅读
+
+「搜索」输入书名或作者 → 结果按来源合并显示 → 加入书架 → 点击「查看详情」可预览并开始阅读；「发现」页可按书源分类浏览。
+
+### 3. 配置 HTTP TTS 服务
+
+「设置 → 朗读（HTTP TTS 服务）」→「添加服务」：
+
+- **GET 示例**：地址 `https://tts.example.com/speech?text={{encodeURIComponent(speakText)}}&speed={{speakSpeed}}`
+- **POST JSON 示例**：地址 `https://tts.example.com/v1/audio/speech`，请求体
+  `{"text": {{JSON.stringify(speakText)}}, "speed": {{speakSpeed}}, "format": "mp3"}`
+- 需要鉴权时填写请求头 JSON，如 `{"Authorization":"Bearer xxx"}`；点击「测试服务」验证返回的是受支持的音频流。
+- 阅读时点击顶部朗读按钮或按 `T` 开始朗读。
+
+### 阅读快捷键
+
+| 按键 | 功能 |
+| --- | --- |
+| `←` / `PageUp` | 上一页 |
+| `→` / `PageDown` / `空格` | 下一页（`Shift+空格` 上一页） |
+| `↑` / `↓` | 翻页模式：上一章 / 下一章；滚动模式：上下滚动 |
+| `Home` / `End` | 章首 / 章末 |
+| `[` / `]` | 上一章 / 下一章 |
+| `+` / `-` | 放大 / 缩小字号 |
+| `B` | 添加 / 移除本章书签 |
+| `T` | 开始 / 暂停朗读 |
+| `F11` | 切换全屏 |
+| `Esc` | 关闭面板 / 退出全屏 / 返回书架 |
+
+---
+
+## Legado 兼容性
+
+- 书源字段与规则语法见 [COMPATIBILITY.md](docs/COMPATIBILITY.md)：书源 JSON、规则切分 `&&/||/%%`、HTML/CSS/XPath/JSONPath/JS/正则、URL 模板与请求选项、Cookie、编码、替换规则、RSS、HTTP TTS 等均已对齐或扩展。
+- **不在范围**（已在文档明确声明）：书源登录 UI / WebView 渲染、音频/图片/文件型书源、自定义 RSS 规则、本地 PDF/MOBI/UMD/AZW3、云同步、在线书源仓库。
+- **TTS 仅支持 HTTP 服务**：不调用系统语音合成；不兼容 Legado 的 `loginUi/loginCheckJs` 及音频书源播放。
+
+---
 
 ## 构建与测试
 
-要求：Windows x64；.NET 9 SDK（本机位于 `C:\Users\cheng\.dotnet9`，脚本会自动探测，也可用环境变量 `DOTNET_EXE` 指定）。
+环境：Windows x64、.NET 9 SDK（脚本自动探测 `C:\Users\cheng\.dotnet9`，可用环境变量 `DOTNET_EXE` 指定）。
 
 ```powershell
-.\scripts\build.ps1     # 构建 Core + WPF 应用 + 测试
-.\scripts\test.ps1      # 运行全部自动测试（57 项，含 TTS 与离屏 UI 测试）
-.\scripts\publish.ps1   # 发布自包含 win-x64 版本到 dist\win-x64 并生成 zip
+.\scripts\build.ps1     # 构建 Core、WPF 应用与测试
+.\scripts\test.ps1      # 运行全部 57 项自动测试
+.\scripts\publish.ps1   # 发布自包含 win-x64 到 dist\win-x64 并生成 zip
 ```
 
 ### 测试说明（沙箱约束）
 
-- 全部测试都在测试进程内完成：**不启动桌面程序、不创建可见窗口、不调用用户桌面、不模拟鼠标键盘、不抢占焦点**。
-- UI 测试使用进程内 STA 线程上的 **离屏 WPF 可视化树**（`Measure/Arrange` + `RenderTargetBitmap`）渲染真实界面与截图，并直接调用窗口/视图的交互逻辑验证功能（见 `tests/LegadoPC.Core.Tests/HeadlessUiTests.cs`）。
-- 集成测试使用测试进程内置的 `TcpListener` 迷你 HTTP 服务（`TestServer.cs`）模拟书站：搜索 / 发现 / 详情 / 分页目录 / 分页正文 / JSON POST / Cookie / 重定向 / GBK / RSS / Atom。
-- 测试生成的界面截图位于 `scratch/_tmp/headless-shots/`，详细结果见 `D:\WorkSpace\docs\misc\legado-pc\TEST_REPORT.md`。
+- **57 项**自动测试：规则引擎 18、服务集成 20、HTTP TTS 单元 13、离屏 UI 4、离屏 TTS UI 2。
+- 全部在测试进程内完成：**不启动桌面程序、不创建可见窗口、不调用用户桌面、不模拟键鼠、不抢占焦点**。
+- UI 测试在 STA 线程以离屏 WPF 可视化树 + `RenderTargetBitmap` 渲染截图并驱动交互逻辑；集成测试仅访问进程内 `127.0.0.1` 测试服务器。
+- 真实音频发声由 WPF `MediaPlayer` 负责，沙箱内以注入的假音频后端验证控制逻辑，未实际出声测试；真实 TTS 服务需用户自行配置。
 
 ---
 
-## 工程结构
+## 项目结构
 
 ```
 legado-pc/
 ├─ src/
-│  ├─ LegadoPC.Core/            # 平台无关核心库（net9.0）
-│  │  ├─ Models/                # BookSource/Book/BookChapter/ReplaceRule/RSS/Settings...
-│  │  ├─ Rule/                  # 规则引擎：AnalyzeRule、AnalyzeUrl、HtmlAnalyzer、JsonPath、
-│  │  │                         #   JsEngine(Jint)、RuleAnalyzer、HtmlFormatter
-│  │  ├─ Http/                  # HttpService、CookieStore
-│  │  ├─ Storage/               # DataStore（JSON 持久化 + 缓存）
-│  │  ├─ Services/              # WebBookService、LibraryService、LocalBookService、
-│  │  │                         #   SearchService、ReplaceProcessor、BookSourceTester、RssService、BackupService
-│  │  ├─ Tts/                   # HTTP TTS：HttpTtsSource、HttpTtsRequestBuilder/TtsTemplate、
-│  │  │                         #   HttpTtsService（请求/校验/缓存）、TtsTextSplitter、TtsPlaybackController
-│  │  └─ Utils/                 # URL/编码/文本工具
-│  └─ LegadoPC.App/             # Windows WPF 应用（net9.0-windows）
-│     ├─ MainWindow.xaml        # 左侧导航 + 视图容器
-│     ├─ Views/                 # Bookshelf/Explore/Search/Sources/Replace/Rss/Settings + ReaderWindow + 各类对话框
-│     └─ Services/              # ThemeManager、MediaPlayerAudioPlayback、ImageLoader、AppServices
-├─ tests/LegadoPC.Core.Tests/   # xUnit：规则引擎 / 服务集成 / 离屏 UI 测试
-├─ reference/legado-android/    # 上游 Android 源码快照（只读对照，GPL-3.0）
-├─ scripts/                     # build / test / publish 脚本
-├─ dist/                        # 发布产物（发布脚本生成）
-└─ scratch/                     # 临时文件（不随发布）
+│  ├─ LegadoPC.Core/           # net9.0 核心库：规则引擎/Rule、HTTP、TTS、存储、服务
+│  └─ LegadoPC.App/            # net9.0-windows WPF 应用：视图、对话框、主题、MediaPlayer 后端
+├─ tests/LegadoPC.Core.Tests/  # xUnit：规则/集成/TTS/离屏 UI 测试
+├─ reference/legado-android/   # 上游 Android 源码快照（只读对照，GPL-3.0）
+├─ scripts/                    # build / test / publish 脚本
+├─ dist/                       # 发布产物（发布脚本生成，不入库）
+├─ scratch/                    # 临时文件（不入库）
+└─ README.md · LICENSE
 ```
 
-## Legado 兼容性
+详细设计见 [ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
-- 书源 JSON 字段与 Legado 一致（`bookSourceUrl`、`searchUrl`、`exploreUrl`、`ruleSearch/Explore/BookInfo/Toc/Content`、`ruleSearch` 等字段可为对象或 JSON 字符串）。
-- 规则语法兼容：`&&`、`||`、`%%`、`@CSS:`、`@XPath:` / `/`、`@Json:` / `$.` / `$[`、`@js:` / `<js>`、`{{JS}}`、`$1` 捕获、`@put` / `@get`、`##正则##替换`、传统 `class./tag./id.` 索引写法（`.0`、`.-1`、`!0`、`[0,2]`、`[0:2]`、`[-1:0]`）、`@text/@textNodes/@ownText/@html/@all/@属性/abs:`。
-- URL 规则：`{{key}}`、`{{page}}`、`<1,2,3>` 分页、`@js:`、`<js>`、`,{JSON}` 请求选项（`method/headers/body/charset/retry/js/type/webJs` 等）、表单/JSON/XML 请求体与编码。
-- JavaScript 绑定：`result/src/baseUrl/book/chapter/source/key/page/title`、`java.ajax/ajaxAll/get/put/base64*/md5*/timeFormat/htmlFormat/encodeURI/log`、`cookie.*`、`cache.*`、`source.jsLib`。
-- 未实现范围（与核心阅读无关的 Android 专属或扩展能力）：书源登录 UI（`loginUi`）、WebView 渲染（`webView:true` 走普通 HTTP）、音频/图片/文件型书源播放或下载、自定义 RSS 规则（仅标准 RSS/Atom/JSON Feed）、本地 PDF/MOBI/UMD/AZW3、WebDAV 云同步、在线书源仓库。详见 `D:\WorkSpace\docs\misc\legado-pc\COMPATIBILITY.md`。
+---
 
-## 许可
+## 常见问题
 
-GPL-3.0。界面图标使用 Windows 自带 Segoe MDL2 Assets 字体；应用图标为自制。规则引擎与设计思路来自 Legado 开源项目，感谢 Legado 作者与社区。
+**为什么软件里没有书？**
+Legado PC 与 Legado 一样不提供书源和内容。请导入你自己的 Legado 书源 JSON，或导入本地 TXT/EPUB。
+
+**朗读没有声音？**
+朗读必须先在「设置 → 朗读（HTTP TTS 服务）」配置返回音频流的 TTS 服务。点击「测试服务」/「试听选中服务」检查响应是否为 MP3/WAV 等音频；返回 JSON 或纯文本会显示为错误。
+
+**TTS 服务返回什么格式？**
+MP3、WAV、M4A(AAC)、WMA；OGG/FLAC 会提示不受支持。
+
+**支持哪些本地格式？**
+TXT 与 EPUB。PDF / MOBI / UMD / AZW3 不在当前范围。
+
+**数据会上传到任何地方吗？**
+除你访问的书源、TTS 服务与订阅地址外不上传任何数据；全部书籍、设置、缓存与 Cookie 均保存在本地数据目录。
+
+**如何迁移或备份？**
+「设置 → 数据与备份」导出 ZIP 备份并恢复；不包含本地书籍原文件与章节缓存。
+
+---
+
+## 许可与致谢
+
+- 本项目遵循 **GNU GPL v3**（与上游 Legado 一致，见 [LICENSE](LICENSE)）。
+- 规则语义与设计参考 [Legado / 开源阅读](https://github.com/CCSSNE/legado)；上游源码快照仅作只读对照保存在 `reference/legado-android/`。
+- 界面图标使用 Windows 自带 `Segoe MDL2 Assets` 字体；应用图标为自制。
