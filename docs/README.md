@@ -10,6 +10,7 @@
 | [COMPATIBILITY.md](COMPATIBILITY.md) | Legado 书源字段 / 规则语法支持矩阵，与 Android 版的差异与明确不支持范围 |
 | [TEST_REPORT.md](TEST_REPORT.md) | 58 项自动测试清单与结果、沙箱约束（离屏 UI 测试、不触碰用户桌面/焦点）、截图与验证证据 |
 | [STATUS.md](STATUS.md) | 交付物路径、版本、发布包哈希、验证记录与已知边界 |
+| [TTS_GSV_API_V2.md](TTS_GSV_API_V2.md) | 工作区 GPT-SoVITS api_v2 对接样本（Legado PC HTTP TTS 服务的 GET/POST 模板与 cURL 示例） |
 | `screenshots/` | 离屏渲染生成的真实界面截图（40 张，含阅读菜单（含 TTS 控制区）、TTS 控制条/高亮/设置/服务编辑） |
 
 ## 代码与产物位置
