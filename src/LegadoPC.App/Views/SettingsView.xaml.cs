@@ -727,7 +727,13 @@ public partial class SettingsView : UserControl, INavigationAware
 
     private void Shortcuts_Click(object sender, RoutedEventArgs e)
     {
-        var text = "阅读界面快捷键：\n\n" +
+        var text = "阅读界面鼠标操作：\n\n" +
+                   "单击正文左侧 / 右侧　　上一页 / 下一页（滚动模式下翻一屏）\n" +
+                   "单击正文中部　　　　　打开 / 关闭阅读菜单\n" +
+                   "右键正文　　　　　　　打开 / 关闭阅读菜单\n" +
+                   "顶部 ⋯ 按钮　　　　　 打开 / 关闭阅读菜单\n\n" +
+                   "阅读界面快捷键：\n\n" +
+                   "M　　　　　　　　 打开 / 关闭阅读菜单\n" +
                    "← / PageUp　　　　上一页\n" +
                    "→ / PageDown / 空格　下一页（Shift+空格 上一页）\n" +
                    "↑ / ↓　　　　　　 翻页模式：上一章 / 下一章；滚动模式：上下滚动\n" +

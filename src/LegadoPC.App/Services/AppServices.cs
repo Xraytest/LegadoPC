@@ -30,7 +30,7 @@ public static class AppServices
         return AudioPlaybackFactory != null ? AudioPlaybackFactory() : new MediaPlayerAudioPlayback();
     }
 
-    public static string Version => "1.1.0";
+    public static string Version => "1.2.0";
 
     public const string DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 

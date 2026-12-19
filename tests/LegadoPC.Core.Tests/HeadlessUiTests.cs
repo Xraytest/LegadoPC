@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -174,6 +175,180 @@ public class HeadlessUiTests
                 mw.NavigateTo("bookshelf");
                 HeadlessUi.Pump(400);
                 HeadlessUi.Render(mw.RootForTest, ShotPath("e07_bookshelf_empty_dark.png"), 1180, 780, 1.0, ThemeManager.Brush("BgWindow"));
+            });
+        }
+        finally
+        {
+            HeadlessUi.StopEnv();
+        }
+    }
+
+    private static void InvokeMenuHandler(object target, string method)
+    {
+        var mi = target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)
+                 ?? throw new Exception("找不到菜单处理方法：" + method);
+        mi.Invoke(target, new object?[] { target, new RoutedEventArgs() });
+    }
+
+    [Fact]
+    public void Reader_ClickZones_AndMenu_Headless()
+    {
+        var dir = NewDir("reader-menu");
+        Directory.CreateDirectory(dir);
+        var txt = Path.Combine(dir, "交互测试书.txt");
+        File.WriteAllText(txt, MakeChapter("第一章 启程", 16) + MakeChapter("第二章 续篇", 12), new UTF8Encoding(false));
+        try
+        {
+            HeadlessUi.StartEnv(dir, "light");
+            HeadlessUi.Invoke(() =>
+            {
+                var book = AppServices.Library.Local.ImportFile(txt);
+                var win = new ReaderWindow(book, -1);
+                WaitTask(win.LoadInitialAsync(), 15000);
+                HeadlessUi.Layout(win.RootForTest, 1180, 780);
+                HeadlessUi.Pump(900);
+                HeadlessUi.Layout(win.RootForTest, 1180, 780);
+                HeadlessUi.Pump(300);
+                Assert.Equal("第一章 启程", win.ChapterTitleForTest);
+                Assert.True(win.PageCountForTest > 1, "应分为多页以便测试点击切页");
+                Assert.Contains("第 1/", win.ProgressTextForTest);
+
+                // 右侧点击 → 下一页
+                win.TestTapRatio(0.9);
+                HeadlessUi.Pump(400);
+                Assert.Equal(2, win.MasterPageForTest);
+                Assert.Contains("第 2/" + win.PageCountForTest, win.ProgressTextForTest);
+                // 左侧点击 → 上一页
+                win.TestTapRatio(0.1);
+                HeadlessUi.Pump(400);
+                Assert.Equal(1, win.MasterPageForTest);
+                Assert.Contains("第 1/" + win.PageCountForTest, win.ProgressTextForTest);
+
+                // 中部点击 → 阅读菜单
+                win.TestTapRatio(0.5);
+                HeadlessUi.Pump(200);
+                Assert.True(win.MenuOpenForTest, "单击页面中部应打开阅读菜单");
+                Assert.Contains("交互测试书", win.MenuSubTextForTest);
+                Assert.Contains("第一章 启程", win.MenuSubTextForTest);
+                Assert.Contains("第 1/2 章", win.MenuSubTextForTest);
+                Assert.Equal("开始朗读", win.MenuTtsTextForTest);
+                Assert.Equal("添加书签", win.MenuBookmarkTextForTest);
+                HeadlessUi.Layout(win.RootForTest, 1180, 780);
+                HeadlessUi.Pump(250);
+                HeadlessUi.Render(win.RootForTest, ShotPath("m01_reader_menu.png"), 1180, 780, 1.0, null);
+
+                // 菜单：切换主题（纸墨 → 素白），菜单关闭并提示
+                InvokeMenuHandler(win, "MenuTheme_Click");
+                HeadlessUi.Pump(700);
+                HeadlessUi.Layout(win.RootForTest, 1180, 780);
+                HeadlessUi.Pump(300);
+                Assert.False(win.MenuOpenForTest);
+                Assert.Equal("white", AppServices.Store.Settings.readerTheme);
+                Assert.Contains("已切换主题：素白", win.ToastTextForTest);
+                HeadlessUi.Render(win.RootForTest, ShotPath("m02_reader_theme_white_after_menu.png"), 1180, 780, 1.0, null);
+
+                // 菜单：目录
+                win.TestTapRatio(0.5);
+                HeadlessUi.Pump(150);
+                Assert.True(win.MenuOpenForTest);
+                InvokeMenuHandler(win, "MenuToc_Click");
+                HeadlessUi.Pump(250);
+                Assert.False(win.MenuOpenForTest);
+                Assert.True(win.TocDrawerOpenForTest);
+                // 抽屉打开时点击正文 → 收起抽屉，不打开菜单
+                win.TestTapRatio(0.5);
+                HeadlessUi.Pump(150);
+                Assert.False(win.TocDrawerOpenForTest);
+                Assert.False(win.MenuOpenForTest);
+
+                // 菜单：添加 / 移除书签（动态文案）
+                win.TestTapRatio(0.5);
+                HeadlessUi.Pump(120);
+                Assert.Equal("添加书签", win.MenuBookmarkTextForTest);
+                InvokeMenuHandler(win, "MenuBookmarkToggle_Click");
+                HeadlessUi.Pump(200);
+                Assert.False(win.MenuOpenForTest);
+                Assert.Single(AppServices.Store.GetBookmarks(book.bookUrl));
+                win.TestTapRatio(0.5);
+                HeadlessUi.Pump(150);
+                Assert.Equal("移除书签", win.MenuBookmarkTextForTest);
+                InvokeMenuHandler(win, "MenuBookmarkToggle_Click");
+                HeadlessUi.Pump(200);
+                Assert.Empty(AppServices.Store.GetBookmarks(book.bookUrl));
+
+                // 菜单：阅读设置
+                win.TestTapRatio(0.5);
+                HeadlessUi.Pump(120);
+                InvokeMenuHandler(win, "MenuSettings_Click");
+                HeadlessUi.Pump(250);
+                Assert.False(win.MenuOpenForTest);
+                Assert.True(win.SettingsDrawerOpenForTest);
+                win.TestTapRatio(0.9); // 抽屉打开时点击正文仅关闭抽屉，不翻页
+                HeadlessUi.Pump(150);
+                Assert.False(win.SettingsDrawerOpenForTest);
+                Assert.Equal(1, win.MasterPageForTest);
+
+                // 菜单：开始朗读（未配置服务提示）
+                win.TestTapRatio(0.5);
+                HeadlessUi.Pump(120);
+                InvokeMenuHandler(win, "MenuTts_Click");
+                HeadlessUi.Pump(250);
+                Assert.False(win.MenuOpenForTest);
+                Assert.Contains("尚未配置 HTTP TTS 服务", win.ToastTextForTest);
+
+                // 右键打开 / 右键关闭；顶栏菜单按钮切换；中部再次点击关闭
+                win.TestRightClick();
+                HeadlessUi.Pump(120);
+                Assert.True(win.MenuOpenForTest);
+                win.TestRightClick();
+                HeadlessUi.Pump(120);
+                Assert.False(win.MenuOpenForTest);
+                InvokeMenuHandler(win, "ToggleMenu_Click");
+                HeadlessUi.Pump(120);
+                Assert.True(win.MenuOpenForTest);
+                InvokeMenuHandler(win, "CloseMenu_Click");
+                HeadlessUi.Pump(120);
+                Assert.False(win.MenuOpenForTest);
+
+                // 菜单：下一章
+                win.TestTapRatio(0.5);
+                HeadlessUi.Pump(120);
+                InvokeMenuHandler(win, "MenuNextChapter_Click");
+                Assert.True(HeadlessUi.WaitUntil(() => win.ChapterTitleForTest == "第二章 续篇", 12000), "菜单下一章应加载第二章：" + win.ChapterTitleForTest);
+                HeadlessUi.Pump(600);
+                HeadlessUi.Layout(win.RootForTest, 1180, 780);
+                HeadlessUi.Pump(300);
+                Assert.False(win.MenuOpenForTest);
+                HeadlessUi.Render(win.RootForTest, ShotPath("m03_reader_chapter2_after_menu.png"), 1180, 780, 1.0, null);
+
+                // 滚动模式：左/右侧点击翻一屏、中部打开菜单
+                win.TestSetScrollMode(true);
+                HeadlessUi.Layout(win.RootForTest, 1180, 780);
+                HeadlessUi.Pump(700);
+                HeadlessUi.Layout(win.RootForTest, 1180, 780);
+                HeadlessUi.Pump(300);
+                Assert.Contains("本章", win.ProgressTextForTest);
+                Assert.True(win.ScrollableHeightForTest > 20, "第二章应可滚动，实际可滚动高度 " + win.ScrollableHeightForTest);
+                var off0 = win.ScrollOffsetForTest;
+                win.TestTapRatio(0.9);
+                HeadlessUi.Pump(450);
+                var off1 = win.ScrollOffsetForTest;
+                Assert.True(off1 > off0, $"滚动模式右侧点击应向下翻一屏（{off0} → {off1}）");
+                win.TestTapRatio(0.1);
+                HeadlessUi.Pump(450);
+                var off2 = win.ScrollOffsetForTest;
+                Assert.True(off2 < off1, $"滚动模式左侧点击应向上翻一屏（{off1} → {off2}）");
+                win.TestTapRatio(0.5);
+                HeadlessUi.Pump(200);
+                Assert.True(win.MenuOpenForTest);
+                HeadlessUi.Layout(win.RootForTest, 1180, 780);
+                HeadlessUi.Pump(250);
+                HeadlessUi.Render(win.RootForTest, ShotPath("m04_reader_menu_scroll_mode.png"), 1180, 780, 1.0, null);
+                InvokeMenuHandler(win, "CloseMenu_Click");
+                HeadlessUi.Pump(150);
+                win.TestSetScrollMode(false);
+                HeadlessUi.Pump(600);
+                win.TestCloseSimulate();
             });
         }
         finally

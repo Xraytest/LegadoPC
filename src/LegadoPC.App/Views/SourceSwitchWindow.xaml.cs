@@ -45,7 +45,7 @@ public partial class SourceSwitchWindow : Window
     private void StartSearch() => _ = StartSearchAsync();
     internal int ResultCountForTest => _results.Count;
     internal string StatusForTest => StatusText.Text;
-    internal List<CandidateVm> ResultsForTest => _results;
+    internal List<CandidateVm> ResultsForTest => _results.OrderByDescending(r => r.Candidate.name == _book.name).ThenBy(r => r.SourceName).ToList();
 
     internal async Task StartSearchAsync()
     {

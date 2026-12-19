@@ -76,6 +76,10 @@ public partial class ReaderWindow : Window
     private DependencyPropertyDescriptor? _pageNoDescriptor;
     private DependencyPropertyDescriptor? _pageCountDescriptor;
 
+    // 阅读页点击/菜单
+    private Point _contentDownPoint;
+    private bool _contentDownValid;
+
     // 全屏
     private bool _fullscreen;
     private WindowState _savedState;
@@ -552,7 +556,6 @@ public partial class ReaderWindow : Window
             DocScrollViewer.Document = doc;
             DocScrollViewer.Width = s.readerPageWidth + PaddingH * 2;
             DocScrollViewer.Visibility = Visibility.Visible;
-            ClickZones.Visibility = Visibility.Collapsed;
             PrevPageButton.IsEnabled = false;
             NextPageButton.IsEnabled = false;
         }
@@ -563,7 +566,6 @@ public partial class ReaderWindow : Window
             PageViewer.Width = s.readerPageWidth + PaddingH * 2;
             PageViewer.Document = doc;
             PageViewer.Visibility = Visibility.Visible;
-            ClickZones.Visibility = Visibility.Visible;
             PrevPageButton.IsEnabled = true;
             NextPageButton.IsEnabled = true;
         }
@@ -955,9 +957,17 @@ public partial class ReaderWindow : Window
             }
             return;
         }
+        if (ReaderMenuOverlay.Visibility == Visibility.Visible)
+        {
+            if (e.Key == Key.Escape || e.Key == Key.M) { CloseReaderMenu(); e.Handled = true; }
+            return;
+        }
         var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
         switch (e.Key)
         {
+            case Key.M:
+                if (!ctrl) { ToggleReaderMenu(); e.Handled = true; }
+                break;
             case Key.Escape:
                 if (_fullscreen) ToggleFullscreen();
                 else if (TocPanel.Visibility == Visibility.Visible || SettingsPanel.Visibility == Visibility.Visible) CloseDrawers();
@@ -1917,6 +1927,219 @@ public partial class ReaderWindow : Window
         }
     }
 
+    // ------------------------------------------------------------------ 阅读页点击切页与阅读菜单
+
+    private static bool IsInteractiveElement(DependencyObject? d)
+    {
+        var guard = 0;
+        while (d != null && guard++ < 256)
+        {
+            if (d is ButtonBase or TextBoxBase or ScrollBar or Thumb or Slider or ComboBox or ListBoxItem or MenuItem or RadioButton) return true;
+            if (d is Visual or System.Windows.Media.Media3D.Visual3D) d = VisualTreeHelper.GetParent(d);
+            else d = LogicalTreeHelper.GetParent(d);
+        }
+        return false;
+    }
+
+    private void ContentArea_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _contentDownValid = false;
+        if (_loading || ErrorPanel.Visibility == Visibility.Visible || ReaderMenuOverlay.Visibility == Visibility.Visible) return;
+        if (e.ClickCount > 1) return;
+        if (IsInteractiveElement(e.OriginalSource as DependencyObject)) return;
+        _contentDownPoint = e.GetPosition(ContentArea);
+        _contentDownValid = true;
+    }
+
+    private void ContentArea_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_contentDownValid) return;
+        _contentDownValid = false;
+        if (_loading || ErrorPanel.Visibility == Visibility.Visible) return;
+        if (IsInteractiveElement(e.OriginalSource as DependencyObject)) return;
+        var pos = e.GetPosition(ContentArea);
+        if (Math.Abs(pos.X - _contentDownPoint.X) > 8 || Math.Abs(pos.Y - _contentDownPoint.Y) > 8) return;
+        HandleContentTap(pos.X, ContentArea.ActualWidth);
+    }
+
+    private void ContentArea_PreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_loading || ErrorPanel.Visibility == Visibility.Visible) return;
+        if (IsInteractiveElement(e.OriginalSource as DependencyObject)) return;
+        HandleContentRightClick();
+        e.Handled = true;
+    }
+
+    /// <summary>单击正文区域：左/右侧翻页（滚动模式翻一屏），中部打开/关闭阅读菜单；抽屉打开时先收起抽屉。</summary>
+    internal void HandleContentTap(double x, double width)
+    {
+        if (ReaderMenuOverlay.Visibility == Visibility.Visible) { CloseReaderMenu(); return; }
+        if (TocPanel.Visibility == Visibility.Visible || SettingsPanel.Visibility == Visibility.Visible) { CloseDrawers(); return; }
+        if (width <= 1) return;
+        var ratio = x / width;
+        var pageMode = AppServices.Store.Settings.readerPageMode != "scroll";
+        if (ratio < 0.30)
+        {
+            if (pageMode) PrevPage(); else ScrollByViewport(-1);
+        }
+        else if (ratio > 0.70)
+        {
+            if (pageMode) NextPage(); else ScrollByViewport(1);
+        }
+        else
+        {
+            OpenReaderMenu();
+        }
+    }
+
+    internal void HandleContentRightClick()
+    {
+        if (TocPanel.Visibility == Visibility.Visible || SettingsPanel.Visibility == Visibility.Visible) { CloseDrawers(); return; }
+        if (ReaderMenuOverlay.Visibility == Visibility.Visible) CloseReaderMenu(); else OpenReaderMenu();
+    }
+
+    private void ScrollByViewport(int direction)
+    {
+        EnsureScrollHooked();
+        if (_docScroll == null) return;
+        var viewport = _docScroll.ViewportHeight > 1 ? _docScroll.ViewportHeight : 500;
+        var step = viewport * 0.88;
+        if (direction > 0)
+        {
+            if (_docScroll.ScrollableHeight <= 0.5 || _docScroll.VerticalOffset >= _docScroll.ScrollableHeight - 2)
+            {
+                NextPage();
+                return;
+            }
+            _docScroll.ScrollToVerticalOffset(Math.Min(_docScroll.ScrollableHeight, _docScroll.VerticalOffset + step));
+        }
+        else
+        {
+            if (_docScroll.VerticalOffset <= 1)
+            {
+                PrevPage();
+                return;
+            }
+            _docScroll.ScrollToVerticalOffset(Math.Max(0, _docScroll.VerticalOffset - step));
+        }
+    }
+
+    private void UpdateReaderMenu()
+    {
+        var title = _lastResult?.title ?? TopChapterTitle.Text;
+        MenuSubText.Text = $"{_book.name} · {title} · 第 {_chapterIndex + 1}/{Math.Max(1, _toc.Count)} 章 · 本章 {ComputePercent() / 10.0:0}%";
+        var ttsActive = _tts != null && _tts.IsActive;
+        MenuTtsText.Text = ttsActive ? (_tts!.IsPaused ? "继续朗读" : "暂停朗读") : "开始朗读";
+        var pct = ComputePercent();
+        var hasBookmark = _toc.Count > 0 && _chapterIndex >= 0 &&
+            AppServices.Store.GetBookmarks(_book.bookUrl).Any(b => b.chapterIndex == _chapterIndex && Math.Abs(b.position - pct) <= 25);
+        MenuBookmarkText.Text = hasBookmark ? "移除书签" : "添加书签";
+        var themeName = Presets.FirstOrDefault(p => p.Id == AppServices.Store.Settings.readerTheme)?.Name ?? "自定义";
+        MenuThemeText.Text = "切换主题";
+        MenuThemeIcon.Text = _isDarkReader ? "\uE706" : "\uE708";
+        MenuThemeText.ToolTip = "当前：" + themeName;
+    }
+
+    private void OpenReaderMenu()
+    {
+        CloseDrawers();
+        UpdateReaderMenu();
+        ReaderMenuOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void CloseReaderMenu()
+    {
+        if (ReaderMenuOverlay.Visibility != Visibility.Visible) return;
+        ReaderMenuOverlay.Visibility = Visibility.Collapsed;
+        FocusReader();
+    }
+
+    private void ToggleReaderMenu()
+    {
+        if (ReaderMenuOverlay.Visibility == Visibility.Visible) CloseReaderMenu(); else OpenReaderMenu();
+    }
+
+    private void ToggleMenu_Click(object sender, RoutedEventArgs e) => ToggleReaderMenu();
+    private void CloseMenu_Click(object sender, RoutedEventArgs e) => CloseReaderMenu();
+
+    private void ReaderMenuBackdrop_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        CloseReaderMenu();
+        e.Handled = true;
+    }
+
+    private void ReaderMenuCard_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // 点击菜单卡片内部不关闭菜单
+        e.Handled = true;
+    }
+
+    private void MenuToc_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); ToggleToc_Click(sender, e); }
+    private void MenuBookmarkList_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); BookmarkList_Click(sender, e); }
+    private void MenuBookmarkToggle_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); ToggleBookmark(); }
+    private void MenuTts_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); TtsToggle_Click(sender, e); }
+    private void MenuSettings_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); ToggleSettings_Click(sender, e); }
+    private void MenuFullscreen_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); ToggleFullscreen(); }
+    private void MenuCloseReader_Click(object sender, RoutedEventArgs e) { CloseReaderMenu(); Close(); }
+
+    private void MenuTheme_Click(object sender, RoutedEventArgs e)
+    {
+        CloseReaderMenu();
+        CycleReaderTheme();
+    }
+
+    private void CycleReaderTheme()
+    {
+        var s = AppServices.Store.Settings;
+        var idx = Array.FindIndex(Presets, p => p.Id == s.readerTheme);
+        var next = Presets[idx < 0 ? 0 : (idx + 1) % Presets.Length];
+        s.readerTheme = next.Id;
+        s.readerBgColor = next.Bg;
+        s.readerTextColor = next.Fg;
+        AppServices.Store.SaveSettings();
+        ReapplyPaletteAndTypo();
+        ReaderToast($"已切换主题：{next.Name}");
+    }
+
+    private async void MenuPrevChapter_Click(object sender, RoutedEventArgs e)
+    {
+        CloseReaderMenu();
+        if (_chapterIndex > 0) await GoChapterAsync(_chapterIndex - 1, 0);
+        else ReaderToast("已经是第一章");
+    }
+
+    private async void MenuNextChapter_Click(object sender, RoutedEventArgs e)
+    {
+        CloseReaderMenu();
+        if (_chapterIndex < _toc.Count - 1) await GoChapterAsync(_chapterIndex + 1, 0);
+        else ReaderToast("已经是最后一章");
+    }
+
+    private async void MenuCache_Click(object sender, RoutedEventArgs e)
+    {
+        CloseReaderMenu();
+        if (_book.isLocal) { ReaderToast("本地书籍无需缓存"); return; }
+        if (_toc.Count == 0) { ReaderToast("目录为空，无法缓存"); return; }
+        var configured = AppServices.Store.Settings.readerCacheNextCount;
+        var count = Math.Clamp(configured <= 0 ? 3 : configured, 1, 20);
+        var start = _chapterIndex + 1;
+        if (start >= _toc.Count) { ReaderToast("已经是最后一章"); return; }
+        var requestCount = Math.Min(count, _toc.Count - start);
+        var toc = _toc;
+        var book = _book;
+        ReaderToast($"正在后台缓存后续 {requestCount} 章…");
+        try
+        {
+            var done = await AppServices.Library.CacheChaptersAsync(book, toc, start, requestCount, _windowCts.Token);
+            ReaderToast(done > 0 ? $"已缓存后续 {done} 章" : "后续章节均已缓存");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            ReaderToast("缓存后续章节失败：" + ex.Message);
+        }
+    }
+
     // ------------------------------------------------------------------ 关闭与计时
 
     private void ReaderToast(string message)
@@ -2015,4 +2238,16 @@ public partial class ReaderWindow : Window
     internal string TtsSpeedLabelForTest => TtsSpeedText.Text;
     internal string ToastTextForTest => ReaderToastText.Text;
     internal int TtsSourceComboCountForTest => TtsSourceCombo.Items.Count;
+
+    // ---- 阅读页点击/菜单 测试入口 ----
+    internal bool MenuOpenForTest => ReaderMenuOverlay.Visibility == Visibility.Visible;
+    internal string MenuSubTextForTest => MenuSubText.Text;
+    internal string MenuTtsTextForTest => MenuTtsText.Text;
+    internal string MenuBookmarkTextForTest => MenuBookmarkText.Text;
+    internal bool TocDrawerOpenForTest => TocPanel.Visibility == Visibility.Visible;
+    internal bool SettingsDrawerOpenForTest => SettingsPanel.Visibility == Visibility.Visible;
+    internal double ScrollOffsetForTest { get { EnsureScrollHooked(); return _docScroll?.VerticalOffset ?? 0; } }
+    internal double ScrollableHeightForTest { get { EnsureScrollHooked(); return _docScroll?.ScrollableHeight ?? 0; } }
+    internal void TestTapRatio(double ratio) => HandleContentTap(ratio * 1000.0, 1000.0);
+    internal void TestRightClick() => HandleContentRightClick();
 }

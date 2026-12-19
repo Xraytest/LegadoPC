@@ -77,6 +77,7 @@
   - `IAudioPlayback` 抽象音频后端；生产实现 `MediaPlayerAudioPlayback`（WPF `MediaPlayer`，Windows Media Foundation 原生解码 MP3/WAV/M4A/WMA，所有调用与 `MediaEnded/MediaFailed` 事件封送到 UI 线程并用播放 token 隔离过期事件）；测试注入假实现，无需音频设备。
   - 阅读器集成：TTS 迷你控制条（底部浮层：状态/服务名/句进度、上一句、暂停/继续、下一句、下一章、停止、语速 −/+、定时）、当前句高亮（按段落偏移拆分 Run 并设置背景，主题切换自动重算高亮色）、自动翻页/滚动跟随（按文档字符偏移估算页/滚动位置并同步阅读进度）、章节自动续读（加载下一章后重建高亮）、手动换章时保持朗读并从新章节开始、关闭/排版重建时正确取消或恢复高亮。
 - **全屏**：Win32 `MonitorFromWindow/GetMonitorInfo` 获取当前显示器像素边界并换算 DIP，配合 `WindowChrome` 实现无边框全屏。
+- **点击切页与阅读菜单（v1.2.0）**：在 `ContentArea` 上用 Preview 鼠标事件做命中判定（不依赖覆盖层，不遮挡错误面板/滚动条，且可通过 8 DIP 位移阈值区分单击与拖选）：`PreviewMouseLeftButtonDown/Up` 记录并判定有效单击（排除 Button/ScrollBar/TextBox 等交互控件与双击），`HandleContentTap(x,width)` 按横向比例分区——左 30% 上一页、右 30% 下一页（滚动模式改为上下翻一屏），中部 40% 打开/关闭 `ReaderMenuOverlay`；抽屉打开时点击正文仅收起抽屉。`PreviewMouseRightButtonUp` 在正文区域切换同一菜单并屏蔽默认右键菜单。阅读菜单为居中卡片 + 半透明遮罩（`Panel.ZIndex=20`，点击遮罩关闭、卡片阻止冒泡、`Esc`/`M` 关闭）：目录、书签列表、添加/移除书签（动态文案）、开始/暂停朗读（动态文案）、阅读设置、切换主题（按预设循环并重绘文档）、全屏、缓存后续章节（后台调用 `CacheChaptersAsync` 并提示）、上一章、下一章、返回书架；顶栏 `⋯` 按钮与快捷键 `M` 也可切换。
 
 ## 5. 界面与验证
 

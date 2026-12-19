@@ -1,37 +1,38 @@
-# 交付状态 · 开源阅读 Legado PC v1.1.0
+# 交付状态 · 开源阅读 Legado PC v1.2.0
 
 - 日期：2026-12-19
 - 状态：**已完成并验证交付**（无未完成功能项；范围边界见 COMPATIBILITY.md）
-- v1.1.0 变更：按用户要求（INP-2210 / INP-2211，REQ-236）完整重做朗读（TTS）——**移除系统语音合成（System.Speech），仅通过 HTTP 请求 Web TTS 服务实现**；新增 TTS 服务管理与测试、逐句请求/预取/缓存、阅读器朗读控制条、当前句高亮与自动跟随、语速/音量/定时、自动续章、试听；新增 15 项 TTS 测试（13 单元 + 2 离屏 UI），总数 57。
+- v1.2.0 变更（INP-2217 / REQ-239）：修正阅读页面点击切页与阅读菜单缺失——单击正文左/右侧可靠翻页（滚动模式上下翻一屏），单击中部、右键正文、顶栏 `⋯` 按钮或快捷键 `M` 打开**阅读菜单**（目录、书签列表、添加/移除书签、开始/暂停朗读、阅读设置、切换主题、全屏、缓存后续、上一章/下一章、返回书架）；点击空白、Esc 或再次单击关闭；改为内容区 Preview 鼠标事件命中（不再用透明覆盖层，修正其遮挡错误面板/滚动条与热区过窄问题）；换源候选排序稳定。新增 1 项离屏 UI 测试，全量 **58 / 58** 通过。
+- v1.1.0：朗读完整重做为纯 HTTP TTS 服务（移除 System.Speech）。
+- v1.0.0：首个成品版本。
 
 ## 交付物
 
 | 项 | 路径 / 值 |
 | --- | --- |
-| 公开仓库（GitHub） | https://github.com/Xraytest/LegadoPC （公开，分支 `main`，含 README、docs 文档与 35 张截图、reference 上游快照） |
-| 源码仓库 | `D:\WorkSpace\projects\misc\legado-pc\`（本地 Git 仓库，含 `src/`、`tests/`、`reference/`、`scripts/`、`README.md`、`LICENSE`） |
-| 发布目录（自包含 win-x64） | `D:\WorkSpace\projects\misc\legado-pc\dist\win-x64\`（约 134 MB，含 .NET 9 运行时，直接运行 `LegadoPC.exe`；已确认不含 System.Speech） |
-| 发布压缩包 | `D:\WorkSpace\projects\misc\legado-pc\dist\LegadoPC-1.1.0-win-x64.zip`（57.0 MB） |
-| `LegadoPC.exe` SHA256 | `34637b59b8c915e2ffea29265cc41881e8a289bd31b745ad91d0fb3c1d6d4120` |
-| `LegadoPC-1.1.0-win-x64.zip` SHA256 | `747c70194516d966fdf0083f0d5f5455d7559f6e2008efb6b74dd42dc6a41d21` |
+| 公开仓库（GitHub） | https://github.com/Xraytest/LegadoPC （public，分支 `main`，含 README、docs 文档与截图、reference 上游快照） |
+| 源码仓库 | `D:\WorkSpace\projects\misc\legado-pc\`（本地 Git 仓库） |
+| 发布目录（自包含 win-x64，v1.2.0） | `D:\WorkSpace\projects\misc\legado-pc\dist\win-x64-1.2.0\`（直接运行 `LegadoPC.exe`） |
+| 发布压缩包（v1.2.0） | `D:\WorkSpace\projects\misc\legado-pc\dist\LegadoPC-1.2.0-win-x64.zip`（57.0 MB） |
+| `LegadoPC.exe` SHA256（v1.2.0） | `8667726faaf542a51aca9a58bccc24ec301d9b3d070c806bdd512b6b47be4259` |
+| `LegadoPC-1.2.0-win-x64.zip` SHA256 | `6d8c5727a40d80c2277051f30e1d04d8c89fd969ec991e855d3b4b3fd24942eb` |
+| 桌面快捷方式 | `C:\Users\cheng\Desktop\开源阅读 Legado PC.lnk` → `dist\win-x64-1.2.0\LegadoPC.exe` |
+| 旧版目录（v1.1.0，运行中进程占用） | `dist\win-x64\`（发布 v1.2.0 时检测到旧实例 PID 402300 正在运行，未强制结束；关闭旧窗口后该目录可删除） |
 | 上游参考源码 | `reference/legado-android/`（https://github.com/CCSSNE/legado @ aa8819f，只读对照） |
-| 项目文档 | `D:\WorkSpace\docs\misc\legado-pc\`（README/ARCHITECTURE/COMPATIBILITY/TEST_REPORT/STATUS + 35 张截图） |
+| 项目文档 | `D:\WorkSpace\docs\misc\legado-pc\`（README/ARCHITECTURE/COMPATIBILITY/TEST_REPORT/STATUS + 39 张截图） |
 
 ## 验证结论
 
 - 构建：`scripts\build.ps1` → Core / App / Tests 均 0 错误。
-- 测试：`scripts\test.ps1` → **57 / 57 通过**（规则引擎 18 + 服务集成 20 + HTTP TTS 单元 13 + 离屏 UI 4 + 离屏 TTS UI 2），全部在沙箱内完成：不启动可见程序、不触碰用户桌面、不抢占焦点。
-- 界面：35 张关键界面离屏渲染截图已归档并逐项目视检查（含 TTS 高亮/暂停/续章/夜间、朗读设置抽屉、设置页 TTS 区、TTS 服务编辑窗），修复了朗读浮条遮挡正文、句子切分空格重置等缺陷（详见 TEST_REPORT.md §3）。
-- 发布：`scripts\publish.ps1` 生成自包含 win-x64 v1.1.0 发布目录与压缩包。
+- 测试：`scripts\test.ps1` → **58 / 58 通过**（规则引擎 18 + 服务集成 20 + HTTP TTS 单元 13 + 离屏 UI 5 + 离屏 TTS UI 2），全部在沙箱内完成：不启动可见程序、不触碰用户桌面、不抢占焦点。
+- 界面：39 张关键界面离屏渲染截图已归档并逐项目视检查（新增阅读菜单、主题切换后、菜单下一章、滚动模式菜单 m01–m04），修复点击切页/菜单缺失及换源候选排序问题（详见 TEST_REPORT.md §3）。
+- 发布：v1.2.0 自包含发布目录与压缩包已生成；桌面快捷方式已指向新版本目录。
 
-## 使用方式（TTS）
+## 使用方式（阅读页点击与菜单）
 
-1. 「设置 → 朗读（HTTP TTS 服务）」→「添加服务」：
-   - GET：`https://tts.example.com/speech?text={{encodeURIComponent(speakText)}}&speed={{speakSpeed}}`
-   - POST JSON：地址 `https://tts.example.com/v1/audio/speech`，请求体 `{"text": {{JSON.stringify(speakText)}}, "speed": {{speakSpeed}}, "format": "mp3"}`
-   - 请求头 JSON（可选），服务需返回 MP3 / WAV / M4A / WMA 音频流；可点击“测试服务”验证。
-2. 阅读时点击顶部朗读按钮或按 `T`：底部出现朗读控制条（上一句/暂停继续/下一句/下一章/停止/语速 −+/定时 15·30·60 分），当前朗读句高亮并自动跟随翻页/滚动；设置抽屉可切换服务、语速、音量、预取句数、自动续章/高亮/跟随。
-3. 其他功能使用方式同 v1.0.0。
+1. **点击切页**：单击页面左侧 30% 区域 → 上一页；右侧 30% 区域 → 下一页（滚动模式下上下翻一屏）；也可用 `←/→`、`PageUp/PageDown`、空格、鼠标滚轮。
+2. **阅读菜单**：单击页面中部 40% 区域、**右键正文**、顶栏 `⋯` 按钮或按 `M` 打开；菜单项：目录、书签列表、添加/移除书签、开始/暂停朗读、阅读设置、切换主题、全屏、缓存后续、上一章、下一章、返回书架。点击菜单外空白、`Esc` 或再次单击中部关闭。
+3. 抽屉打开时点击正文会先收起抽屉；拖选文字（移动超过 8 DIP）不会触发翻页/菜单；双击不连续翻页。
 
 ## 明确的范围边界（非缺陷，已在兼容性文档声明）
 
