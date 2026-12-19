@@ -1,0 +1,211 @@
+<Window x:Class="LegadoPC.App.Views.BookDetailWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="书籍详情" Width="960" Height="700" MinWidth="840" MinHeight="600"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource BgWindow}">
+    <Window.Resources>
+        <Style x:Key="DetailTab" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Setter Property="Margin" Value="0,0,24,0"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2.5" Padding="2,8,2,9">
+                            <ContentPresenter HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="StatValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+        <Style x:Key="InfoLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextTertiary}"/>
+            <Setter Property="Width" Value="78"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+        </Style>
+        <Style x:Key="InfoValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,9"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="22">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="232"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- 左侧：封面与操作 -->
+        <Border Grid.Column="0" Style="{StaticResource Card}" Padding="18">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <Border Width="164" Height="224" CornerRadius="10" ClipToBounds="True" Background="{DynamicResource CoverFallback1}" HorizontalAlignment="Center">
+                        <Grid>
+                            <TextBlock x:Name="CoverFallbackText" FontSize="52" FontWeight="Bold" Foreground="{DynamicResource CoverFallback2}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Image x:Name="CoverImage" Stretch="UniformToFill"/>
+                        </Grid>
+                    </Border>
+                    <Button x:Name="PrimaryButton" Content="开始阅读" Style="{StaticResource AccentButton}" Margin="0,18,0,0" Padding="14,10" Click="Primary_Click" AutomationProperties.AutomationId="DetailPrimaryButton"/>
+                    <Button x:Name="UpdateButton" Content="更新详情与目录" Style="{StaticResource SecondaryButton}" Margin="0,10,0,0" Padding="12,8" Click="Update_Click" AutomationProperties.AutomationId="DetailUpdateButton"/>
+                    <Button x:Name="CacheButton" Content="缓存全部章节" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" Padding="12,8" Click="Cache_Click" AutomationProperties.AutomationId="DetailCacheButton"/>
+                    <ProgressBar x:Name="CacheProgress" Height="4" Margin="0,8,0,0" Minimum="0" Maximum="1" Value="0" Foreground="{DynamicResource Accent}" Background="{DynamicResource BgHover}" BorderThickness="0" Visibility="Collapsed"/>
+                    <TextBlock x:Name="StatusText" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="2,10,2,0" MinHeight="18"/>
+
+                    <StackPanel x:Name="GroupPanel">
+                        <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="0,14,0,12"/>
+                        <TextBlock Text="书架分组" Style="{StaticResource CaptionText}" Margin="2,0,0,6"/>
+                        <TextBox x:Name="TagBox" Style="{StaticResource InputBox}" Tag="如：科幻, 待读" AutomationProperties.AutomationId="DetailTagBox"/>
+                        <Button x:Name="SaveTagButton" Content="保存分组" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" Padding="10,6" Click="SaveTag_Click"/>
+                    </StackPanel>
+                    <Button x:Name="SwitchSourceButton" Content="切换书源" Style="{StaticResource SecondaryButton}" Margin="0,14,0,0" Padding="12,8" Click="SwitchSource_Click" AutomationProperties.AutomationId="DetailSwitchSourceButton"/>
+                    <Button x:Name="RemoveButton" Content="从书架移除" Style="{StaticResource DangerButton}" Margin="0,8,0,0" Padding="12,8" Click="Remove_Click" AutomationProperties.AutomationId="DetailRemoveButton"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- 右侧：信息与目录 -->
+        <Grid Grid.Column="1" Margin="24,2,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0">
+                <TextBlock x:Name="NameText" FontSize="24" FontWeight="Bold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="AuthorText" Style="{StaticResource MutedText}" FontSize="13.5" Margin="0,8,0,0"/>
+                <WrapPanel x:Name="ChipsPanel" Margin="0,12,0,0"/>
+            </StackPanel>
+
+            <Border Grid.Row="1" Style="{StaticResource Card}" Background="{DynamicResource BgSurfaceAlt}" Margin="0,16,0,0" Padding="16,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock x:Name="StatChapters" Text="—" Style="{StaticResource StatValue}"/>
+                        <TextBlock Text="章节" Style="{StaticResource CaptionText}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock x:Name="StatWords" Text="—" Style="{StaticResource StatValue}"/>
+                        <TextBlock Text="字数" Style="{StaticResource CaptionText}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock x:Name="StatProgress" Text="—" Style="{StaticResource StatValue}"/>
+                        <TextBlock Text="阅读进度" Style="{StaticResource CaptionText}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="3">
+                        <TextBlock x:Name="StatUpdated" Text="—" Style="{StaticResource StatValue}"/>
+                        <TextBlock Text="最近更新" Style="{StaticResource CaptionText}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="2" Margin="0,16,0,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <RadioButton x:Name="IntroTab" Style="{StaticResource DetailTab}" GroupName="DetailTabs" Content="简介" IsChecked="True" Checked="Tab_Checked" AutomationProperties.AutomationId="DetailIntroTab"/>
+                    <RadioButton x:Name="TocTab" Style="{StaticResource DetailTab}" GroupName="DetailTabs" Content="目录" Checked="Tab_Checked" AutomationProperties.AutomationId="DetailTocTab"/>
+                </StackPanel>
+                <TextBox x:Name="TocSearchBox" Style="{StaticResource InputBox}" Width="200" HorizontalAlignment="Right" Tag="搜索章节" TextChanged="TocSearchBox_TextChanged" Visibility="Collapsed" AutomationProperties.AutomationId="DetailTocSearchBox"/>
+                <Border Height="1" Background="{DynamicResource BorderSubtle}" VerticalAlignment="Bottom"/>
+            </Grid>
+
+            <!-- 简介 -->
+            <ScrollViewer x:Name="IntroPanel" Grid.Row="3" VerticalScrollBarVisibility="Auto" Padding="2,14,10,0">
+                <StackPanel>
+                    <TextBlock x:Name="IntroText" FontSize="13.5" LineHeight="25" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,16"/>
+                    <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="0,0,0,14"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="最新章节" Style="{StaticResource InfoLabel}"/><TextBlock Grid.Row="0" Grid.Column="1" x:Name="InfoLatest" Style="{StaticResource InfoValue}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="来源" Style="{StaticResource InfoLabel}"/><TextBlock Grid.Row="1" Grid.Column="1" x:Name="InfoSource" Style="{StaticResource InfoValue}"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="分类" Style="{StaticResource InfoLabel}"/><TextBlock Grid.Row="2" Grid.Column="1" x:Name="InfoKind" Style="{StaticResource InfoValue}"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="书籍地址" Style="{StaticResource InfoLabel}"/><TextBlock Grid.Row="3" Grid.Column="1" x:Name="InfoUrl" Style="{StaticResource InfoValue}"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="本地文件" Style="{StaticResource InfoLabel}"/><TextBlock Grid.Row="4" Grid.Column="1" x:Name="InfoFile" Style="{StaticResource InfoValue}"/>
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="文本编码" Style="{StaticResource InfoLabel}"/><TextBlock Grid.Row="5" Grid.Column="1" x:Name="InfoCharset" Style="{StaticResource InfoValue}"/>
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="最近检查" Style="{StaticResource InfoLabel}"/><TextBlock Grid.Row="6" Grid.Column="1" x:Name="InfoCheck" Style="{StaticResource InfoValue}"/>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 目录 -->
+            <Grid x:Name="TocPanel" Grid.Row="3" Visibility="Collapsed" Margin="0,12,0,0">
+                <ListBox x:Name="ChapterList" Background="Transparent" BorderThickness="0"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         MouseDoubleClick="ChapterList_MouseDoubleClick" AutomationProperties.AutomationId="DetailChapterList">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="bd" Background="Transparent" CornerRadius="7" Padding="8,7" Margin="0,1">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource BgHover}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource BgSelected}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid AutomationProperties.Name="{Binding Title}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="46"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding IndexText}" Style="{StaticResource CaptionText}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis"/>
+                                <Border Grid.Column="2" Width="7" Height="7" CornerRadius="4" Background="{DynamicResource Accent}" VerticalAlignment="Center" Margin="8,0,4,0" Visibility="{Binding CachedVisibility}" ToolTip="已缓存"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock x:Name="TocEmptyText" Text="暂无目录，点击左侧“更新详情与目录”获取。" Style="{StaticResource MutedText}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

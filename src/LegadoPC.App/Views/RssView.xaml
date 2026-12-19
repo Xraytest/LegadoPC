@@ -1,0 +1,167 @@
+<UserControl x:Class="LegadoPC.App.Views.RssView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource BgWindow}">
+    <UserControl.Resources>
+        <Style x:Key="RssListItem" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="bd" Background="Transparent" CornerRadius="8" Padding="11,9" Margin="0,1,0,2">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource BgHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource BgSelected}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="28,24,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid Grid.Row="0" Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock Text="订阅" Style="{StaticResource PageTitle}"/>
+                <TextBlock x:Name="SubtitleText" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="RefreshButton" Style="{StaticResource SecondaryButton}" Click="RefreshAll_Click" Margin="0,0,10,0" AutomationProperties.AutomationId="RssRefreshButton">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE72C;" FontSize="12" Margin="0,0,6,0"/>
+                        <TextBlock Text="刷新全部" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource AccentButton}" Click="AddSource_Click" AutomationProperties.AutomationId="RssAddButton">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="11" Margin="0,0,6,0"/>
+                        <TextBlock Text="添加订阅" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="218"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="330"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- 订阅源 -->
+            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="8,10,8,8">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="订阅源" Style="{StaticResource CaptionText}" Margin="8,2,0,8"/>
+                    <Grid DockPanel.Dock="Bottom" Margin="4,8,4,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0" Content="添加订阅" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="12" HorizontalAlignment="Left" Click="AddSource_Click"/>
+                        <Button Grid.Column="1" Content="删除当前源" Style="{StaticResource GhostButton}" Padding="10,6" FontSize="12" Click="DeleteSource_Click" AutomationProperties.AutomationId="RssDeleteSourceButton"/>
+                    </Grid>
+                    <ListBox x:Name="SourceList" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource RssListItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="SourceList_SelectionChanged" AutomationProperties.AutomationId="RssSourceList">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="{Binding NameWeight}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding SubText}" Style="{StaticResource CaptionText}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Background="{DynamicResource Accent}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center" Visibility="{Binding UnreadVisibility}">
+                                        <TextBlock Text="{Binding UnreadText}" Foreground="White" FontSize="10.5"/>
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- 文章列表 -->
+            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="10,10,6,8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="2,0,0,8">
+                        <RadioButton x:Name="FilterAll" Style="{StaticResource Chip}" GroupName="RssFilter" Content="全部" IsChecked="True" Checked="Filter_Checked"/>
+                        <RadioButton x:Name="FilterUnread" Style="{StaticResource Chip}" GroupName="RssFilter" Content="未读" Checked="Filter_Checked"/>
+                        <RadioButton x:Name="FilterStar" Style="{StaticResource Chip}" GroupName="RssFilter" Content="收藏" Checked="Filter_Checked"/>
+                        <TextBlock x:Name="ArticleCountText" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="6,0,0,8"/>
+                    </StackPanel>
+                    <ListBox x:Name="ArticleList" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource RssListItem}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
+                             SelectionChanged="ArticleList_SelectionChanged" AutomationProperties.AutomationId="RssArticleList">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid AutomationProperties.Name="{Binding Title}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="7" Height="7" CornerRadius="4" Background="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,6,8,0" Visibility="{Binding UnreadVisibility}"/>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="{Binding TitleWeight}" TextWrapping="Wrap" LineHeight="19" Foreground="{DynamicResource TextPrimary}"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                            <TextBlock Text="{Binding SourceName}" Style="{StaticResource CaptionText}"/>
+                                            <TextBlock Text=" · " Style="{StaticResource CaptionText}"/>
+                                            <TextBlock Text="{Binding TimeText}" Style="{StaticResource CaptionText}"/>
+                                            <TextBlock Text="★ 已收藏" Foreground="{DynamicResource Accent}" FontSize="11" Margin="8,0,0,0" Visibility="{Binding StarVisibility}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- 文章阅读 -->
+            <Border Grid.Column="4" Style="{StaticResource Card}" Padding="22,18">
+                <Grid>
+                    <Grid x:Name="ArticlePane" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0">
+                            <TextBlock x:Name="ArticleTitle" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" LineHeight="28"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock x:Name="ArticleMeta" Style="{StaticResource MutedText}"/>
+                                <Button x:Name="OpenLinkButton" Content="打开原文" Style="{StaticResource GhostButton}" Padding="10,4" FontSize="12" Margin="14,0,0,0" Click="OpenLink_Click" AutomationProperties.AutomationId="RssOpenLinkButton"/>
+                                <Button x:Name="StarButton" Content="收藏" Style="{StaticResource SecondaryButton}" Padding="12,5" FontSize="12" Margin="6,0,0,0" Click="ToggleStar_Click" AutomationProperties.AutomationId="RssStarButton"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <Border Grid.Row="1" Height="1" Background="{DynamicResource BorderSubtle}" Margin="0,14,0,12"/>
+                        <ScrollViewer x:Name="ArticleScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="0,0,10,0">
+                            <TextBlock x:Name="ArticleContent" FontSize="14" LineHeight="26" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}"/>
+                        </ScrollViewer>
+                    </Grid>
+                    <StackPanel x:Name="ArticleEmpty" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="380">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE8FD;" FontSize="32" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="ArticleEmptyTitle" Text="选择一篇文章开始阅读" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+                        <TextBlock x:Name="ArticleEmptyText" Style="{StaticResource MutedText}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Text="添加 RSS / Atom 订阅源并刷新后，文章会显示在中间列表中。"/>
+                        <Button x:Name="ArticleEmptyButton" Content="添加订阅" Style="{StaticResource AccentButton}" HorizontalAlignment="Center" Margin="0,16,0,0" Click="AddSource_Click" Visibility="Collapsed"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

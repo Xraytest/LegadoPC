@@ -1,0 +1,94 @@
+﻿<Window x:Class="LegadoPC.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="开源阅读 · Legado PC"
+        Width="1180" Height="780" MinWidth="1000" MinHeight="650"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgWindow}">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="212"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- 左侧导航 -->
+        <Border Grid.Column="0" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="18,22,16,20" Orientation="Horizontal">
+                    <Border Width="40" Height="40" CornerRadius="11" Background="{DynamicResource Accent}">
+                        <TextBlock Text="&#xE736;" FontFamily="{StaticResource IconFont}" FontSize="19" Foreground="{DynamicResource AccentText}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="开源阅读" FontSize="17" FontWeight="Bold"/>
+                        <TextBlock Text="Legado PC" FontSize="11" Foreground="{DynamicResource TextSecondary}" Margin="0,1,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Bottom" Margin="14,0,14,16">
+                    <Button x:Name="ThemeToggleButton" AutomationProperties.AutomationId="ThemeToggleButton" Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="ThemeToggle_Click" ToolTip="切换浅色 / 深色主题">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="ThemeToggleIcon" Style="{StaticResource Icon}" Text="&#xE706;" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="ThemeToggleText" Text="深色模式" VerticalAlignment="Center" FontSize="13"/>
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="v1.0.0 · Windows 原生阅读器" Style="{StaticResource CaptionText}" Margin="12,8,0,0"/>
+                </StackPanel>
+
+                <StackPanel Margin="0,4,0,0">
+                    <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="bookshelf" IsChecked="True" Checked="Nav_Checked" AutomationProperties.AutomationId="NavBookshelf">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE8F1;" Margin="0,0,12,0"/>
+                            <TextBlock Text="书架" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="explore" Checked="Nav_Checked" AutomationProperties.AutomationId="NavExplore">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" Margin="0,0,12,0"/>
+                            <TextBlock Text="发现" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="search" Checked="Nav_Checked" AutomationProperties.AutomationId="NavSearch">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" Margin="0,0,12,0"/>
+                            <TextBlock Text="搜索" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="rss" Checked="Nav_Checked" AutomationProperties.AutomationId="NavRss">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE8FD;" Margin="0,0,12,0"/>
+                            <TextBlock Text="订阅" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="20,12,20,12"/>
+                    <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="sources" Checked="Nav_Checked" AutomationProperties.AutomationId="NavSources">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE8A5;" Margin="0,0,12,0"/>
+                            <TextBlock Text="书源" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="replace" Checked="Nav_Checked" AutomationProperties.AutomationId="NavReplace">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE71C;" Margin="0,0,12,0"/>
+                            <TextBlock Text="替换净化" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="settings" Checked="Nav_Checked" AutomationProperties.AutomationId="NavSettings">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" Margin="0,0,12,0"/>
+                            <TextBlock Text="设置" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- 主内容区 -->
+        <Grid Grid.Column="1">
+            <ContentControl x:Name="ContentHost" Focusable="False"/>
+            <Border x:Name="ToastBorder" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                    Margin="0,0,0,28" Background="{DynamicResource TextPrimary}" CornerRadius="10" Padding="18,10" Opacity="0" IsHitTestVisible="False">
+                <TextBlock x:Name="ToastText" Foreground="{DynamicResource BgSurface}" FontSize="13"/>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

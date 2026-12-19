@@ -1,0 +1,35 @@
+<Window x:Class="LegadoPC.App.Views.RuleHelpWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="书源规则说明" Width="760" Height="680" MinWidth="620" MinHeight="480"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource BgWindow}">
+    <Grid Margin="24,20,24,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="书源规则速查" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock Text="与 Legado 书源格式兼容：以下是最常用的规则语法与字段说明。" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+        </StackPanel>
+        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18,14">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="一、URL 与请求" Style="{StaticResource SectionTitle}" FontSize="14"/>
+                    <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" LineHeight="23" Margin="0,6,0,14" Text="• {{key}} 搜索关键词，{{page}} 页码；分页写法 &lt;1,2,3&gt; 会按页码依次替换。&#x0a;• 模板内可执行 JS：{{encodeURIComponent(key)}}、{{page * 20}}。&#x0a;• URL 以 @js: 开头表示整段地址由 JS 计算，@result 可在 JS 之后拼接结果。&#x0a;• 请求选项：在 URL 后追加 ,{&quot;method&quot;:&quot;POST&quot;,&quot;body&quot;:&quot;k={{key}}&quot;,&quot;charset&quot;:&quot;utf-8&quot;,&quot;headers&quot;:{&quot;Referer&quot;:&quot;...&quot;},&quot;retry&quot;:1,&quot;js&quot;:&quot;...&quot;}。&#x0a;• 书源 header 字段为 JSON 对象字符串，例如 {&quot;User-Agent&quot;:&quot;...&quot;}，可配置 Cookie、Referer 等请求头。"/>
+                    <TextBlock Text="二、取值规则与分隔符" Style="{StaticResource SectionTitle}" FontSize="14"/>
+                    <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" LineHeight="23" Margin="0,6,0,14" Text="• &amp;&amp; 合并所有结果；|| 取第一个非空结果；%% 逐项交错合并。&#x0a;• @CSS:选择器@text 使用标准 CSS 选择器取值；@XPath: 或 / 开头的规则使用 XPath。&#x0a;• $. 或 $[ 开头的规则使用 JSONPath 解析 JSON 内容（与 @Json: 等价）。&#x0a;• @js:代码 或 &lt;js&gt;代码&lt;/js&gt; 执行 JavaScript，result 为当前值。&#x0a;• 规则末尾 ##正则##替换 进行正则替换；##正则##替换### 只保留首个匹配并替换。&#x0a;• 规则中的 {{表达式}} 与 $1、$2 会先被求值，再作为选择器或属性名使用。&#x0a;• @put:{变量名: &quot;规则&quot;} 保存变量，@get:{变量名} 取回变量；JavaScript 中可用 java.get / java.put。"/>
+                    <TextBlock Text="三、HTML 规则写法" Style="{StaticResource SectionTitle}" FontSize="14"/>
+                    <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" LineHeight="23" Margin="0,6,0,14" Text="• class.类名、tag.标签、id.标识 选取元素，@ 链式向下：class.list@tag.a@href。&#x0a;• 元素末尾可加索引：.0 第一个、.-1 最后一个、!0 排除首个、[0,2] 指定多个、[0:2] 区间、[-1:0] 反向全部。&#x0a;• 最后一个 @ 后可写：text、textNodes、ownText、html、all，或任意属性名（如 href、src、data-id），abs:src 可转绝对地址。&#x0a;• JSONPath 支持 $.a.b、$..a 递归、[*] 通配、[0:2] 区间、[?(@.x == 'y' || @.n > 1)] 过滤。"/>
+                    <TextBlock Text="四、书源字段与规则对象" Style="{StaticResource SectionTitle}" FontSize="14"/>
+                    <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" LineHeight="23" Margin="0,6,0,14" Text="• searchUrl + ruleSearch：搜索地址与搜索列表规则（bookList、name、author、intro、kind、lastChapter、wordCount、coverUrl、bookUrl）。&#x0a;• exploreUrl + ruleExplore：发现分类。exploreUrl 可写“分类名::地址”多行，或以 [ 开头的 JSON 数组（含 title、url）。&#x0a;• ruleBookInfo：name、author、kind、intro、coverUrl、lastChapter、wordCount、tocUrl、init。&#x0a;• ruleToc：chapterList、chapterName、chapterUrl、isVolume、isVip、isPay、nextTocUrl、formatJs。&#x0a;• ruleContent：content、title、nextContentUrl、replaceRegex（对整章文本生效的替换或规则）。&#x0a;• 章节列表规则以 - 开头表示反转顺序，以 + 开头表示保持原顺序。"/>
+                    <TextBlock Text="五、JavaScript 可用对象" Style="{StaticResource SectionTitle}" FontSize="14"/>
+                    <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" LineHeight="23" Margin="0,6,0,0" Text="• 变量：result、src、baseUrl、book、chapter、source、title、key、page、nextChapterUrl。&#x0a;• java 工具：ajax(url)、base64Encode/Decode、md5Encode、md5Encode16、timeFormat、htmlFormat、log、get、put。&#x0a;• cookie.getCookie(url) / setCookie(url, cookie)，cache.get / put / delete。&#x0a;• jsLib 字段中的脚本会在每条规则执行前载入，可用于定义公共函数。"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+        <Button Grid.Row="2" Content="关闭" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" MinWidth="88" Margin="0,14,0,0" IsCancel="True" IsDefault="True"/>
+    </Grid>
+</Window>

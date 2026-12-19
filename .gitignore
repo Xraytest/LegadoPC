@@ -1,0 +1,12 @@
+# Build outputs
+bin/
+obj/
+/dist/
+*.user
+*.suo
+.vs/
+# Scratch / temporary
+/scratch/_tmp/
+# OS
+Thumbs.db
+.DS_Store

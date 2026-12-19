@@ -1,0 +1,135 @@
+<UserControl x:Class="LegadoPC.App.Views.SourcesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource BgWindow}">
+    <Grid Margin="28,24,28,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <StackPanel>
+                <TextBlock Text="书源" Style="{StaticResource PageTitle}"/>
+                <TextBlock x:Name="SubtitleText" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Style="{StaticResource GhostButton}" Click="RuleHelp_Click" Margin="0,0,6,0" ToolTip="查看书源规则语法说明" AutomationProperties.AutomationId="SourcesRuleHelpButton">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE946;" FontSize="13" Margin="0,0,6,0"/>
+                        <TextBlock Text="规则说明" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource SecondaryButton}" Click="ImportClipboard_Click" Margin="0,0,8,0" AutomationProperties.AutomationId="SourcesImportClipboardButton">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE8C8;" FontSize="12" Margin="0,0,6,0"/>
+                        <TextBlock Text="剪贴板导入" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource SecondaryButton}" Click="ImportUrl_Click" Margin="0,0,8,0" AutomationProperties.AutomationId="SourcesImportUrlButton">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE71B;" FontSize="12" Margin="0,0,6,0"/>
+                        <TextBlock Text="网址导入" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource SecondaryButton}" Click="ImportFile_Click" Margin="0,0,8,0" AutomationProperties.AutomationId="SourcesImportFileButton">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE8E5;" FontSize="13" Margin="0,0,6,0"/>
+                        <TextBlock Text="文件导入" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource SecondaryButton}" Click="Export_Click" Margin="0,0,8,0" AutomationProperties.AutomationId="SourcesExportButton">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE74E;" FontSize="12" Margin="0,0,6,0"/>
+                        <TextBlock Text="导出" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource AccentButton}" Click="New_Click" AutomationProperties.AutomationId="SourcesNewButton">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="11" Margin="0,0,6,0"/>
+                        <TextBlock Text="新建书源" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="0,18,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="FilterBox" Grid.Column="0" Style="{StaticResource InputBox}" Width="240" Tag="搜索名称 / 分组 / 地址 / 注释" TextChanged="Filter_Changed" AutomationProperties.AutomationId="SourcesFilterBox"/>
+            <ComboBox x:Name="GroupFilterCombo" Grid.Column="1" Style="{StaticResource Combo}" Width="150" Margin="10,0,0,0" SelectionChanged="GroupFilter_Changed" AutomationProperties.AutomationId="SourcesGroupCombo"/>
+            <TextBlock x:Name="CountText" Grid.Column="2" Style="{StaticResource CaptionText}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        </Grid>
+
+        <Grid Grid.Row="2">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,10,0">
+                <ItemsControl x:Name="SourceItems" AutomationProperties.AutomationId="SourcesList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Grid.Column="0" Style="{StaticResource Switch}" IsChecked="{Binding Enabled, Mode=OneWay}" VerticalAlignment="Center" Margin="2,0,14,0"
+                                              Click="ToggleEnable_Click" ToolTip="启用 / 停用" AutomationProperties.AutomationId="SourceEnableSwitch"/>
+                                    <StackPanel Grid.Column="1" Cursor="Hand" MouseLeftButtonDown="Row_MouseDown" Background="Transparent">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            <ItemsControl ItemsSource="{Binding Groups}" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="{DynamicResource BgSurfaceAlt}" CornerRadius="8" Padding="7,1" Margin="0,0,5,0" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                                                            <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <Border Background="{DynamicResource WarningSoft}" CornerRadius="8" Padding="7,1" Margin="2,0,0,0" Visibility="{Binding DisabledVisibility}">
+                                                <TextBlock Text="已停用" FontSize="11" Foreground="{DynamicResource Warning}"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Url}" Style="{StaticResource CaptionText}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding CommentLine}" Style="{StaticResource MutedText}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <Button Style="{StaticResource SecondaryButton}" Content="测试" Padding="12,6" Margin="0,0,6,0" Tag="{Binding}" Click="Test_Click" AutomationProperties.AutomationId="SourceTestRowButton"/>
+                                        <Button Style="{StaticResource SecondaryButton}" Content="编辑" Padding="12,6" Margin="0,0,6,0" Tag="{Binding}" Click="Edit_Click" AutomationProperties.AutomationId="SourceEditRowButton"/>
+                                        <Button Style="{StaticResource GhostButton}" Content="删除" Padding="10,6" Tag="{Binding}" Click="Delete_Click" AutomationProperties.AutomationId="SourceDeleteRowButton"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- 空状态 -->
+            <StackPanel x:Name="EmptyState" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,70" MaxWidth="480">
+                <Border Width="88" Height="88" CornerRadius="44" Background="{DynamicResource AccentSoft}" HorizontalAlignment="Center">
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE8A5;" FontSize="34" Foreground="{DynamicResource Accent}"/>
+                </Border>
+                <TextBlock Text="还没有书源" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,18,0,0"/>
+                <TextBlock Style="{StaticResource MutedText}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0"
+                           Text="书源定义了在哪里搜索、如何解析书籍。软件不内置任何内容源，你可以导入 Legado 书源 JSON（文件 / 剪贴板 / 网址），或按照规则说明新建书源。"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                    <Button Content="文件导入" Style="{StaticResource AccentButton}" Click="ImportFile_Click" Margin="0,0,10,0" AutomationProperties.AutomationId="SourcesEmptyImportFileButton"/>
+                    <Button Content="剪贴板导入" Style="{StaticResource SecondaryButton}" Click="ImportClipboard_Click" Margin="0,0,10,0"/>
+                    <Button Content="新建书源" Style="{StaticResource SecondaryButton}" Click="New_Click"/>
+                    <Button Content="规则说明" Style="{StaticResource GhostButton}" Click="RuleHelp_Click"/>
+                </StackPanel>
+            </StackPanel>
+            <StackPanel x:Name="FilterEmptyState" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,60">
+                <TextBlock Text="没有符合条件的书源" FontSize="15" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                <TextBlock Text="试试更换筛选条件或分组" Style="{StaticResource CaptionText}" Margin="0,8,0,0" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>
