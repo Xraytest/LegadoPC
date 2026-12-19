@@ -97,7 +97,7 @@ Legado PC 是一个面向 Windows 的原生小说阅读器：
 
 ## 下载与运行
 
-1. 解压 `dist/LegadoPC-1.2.0-win-x64.zip`（或使用 `dist/win-x64-1.2.0/` 目录；桌面已创建快捷方式「开源阅读 Legado PC」）。
+1. 解压 `dist/LegadoPC-1.2.0-win-x64.zip`（或使用 `dist/win-x64/` 目录；桌面已创建快捷方式「开源阅读 Legado PC」）。
 2. 运行 `LegadoPC.exe`。发布包为**自包含**（已含 .NET 9 运行时），无需安装 .NET 或 Android 环境。
 3. 默认数据目录：`%LOCALAPPDATA%\LegadoPC`；可指定独立目录：
 

@@ -12,12 +12,11 @@
 | --- | --- |
 | 公开仓库（GitHub） | https://github.com/Xraytest/LegadoPC （public，分支 `main`，含 README、docs 文档与截图、reference 上游快照） |
 | 源码仓库 | `D:\WorkSpace\projects\misc\legado-pc\`（本地 Git 仓库） |
-| 发布目录（自包含 win-x64，v1.2.0） | `D:\WorkSpace\projects\misc\legado-pc\dist\win-x64-1.2.0\`（直接运行 `LegadoPC.exe`） |
+| 发布目录（自包含 win-x64，v1.2.0） | `D:\WorkSpace\projects\misc\legado-pc\dist\win-x64\`（直接运行 `LegadoPC.exe`） |
 | 发布压缩包（v1.2.0） | `D:\WorkSpace\projects\misc\legado-pc\dist\LegadoPC-1.2.0-win-x64.zip`（57.0 MB） |
-| `LegadoPC.exe` SHA256（v1.2.0） | `8667726faaf542a51aca9a58bccc24ec301d9b3d070c806bdd512b6b47be4259` |
-| `LegadoPC-1.2.0-win-x64.zip` SHA256 | `6d8c5727a40d80c2277051f30e1d04d8c89fd969ec991e855d3b4b3fd24942eb` |
-| 桌面快捷方式 | `C:\Users\cheng\Desktop\开源阅读 Legado PC.lnk` → `dist\win-x64-1.2.0\LegadoPC.exe` |
-| 旧版目录（v1.1.0，运行中进程占用） | `dist\win-x64\`（发布 v1.2.0 时检测到旧实例 PID 402300 正在运行，未强制结束；关闭旧窗口后该目录可删除） |
+| `LegadoPC.exe` SHA256（v1.2.0） | `07afeefdbad113087e6a6e43a6a2da15628d32e1733a99fe30250093a7f50aff` |
+| `LegadoPC-1.2.0-win-x64.zip` SHA256 | `54d21ffe706b1be2a8e9fda8b2e0b154a041610d0dbda022f17627b7df8171da` |
+| 桌面快捷方式 | `C:\Users\cheng\Desktop\开源阅读 Legado PC.lnk` → `dist\win-x64\LegadoPC.exe` |
 | 上游参考源码 | `reference/legado-android/`（https://github.com/CCSSNE/legado @ aa8819f，只读对照） |
 | 项目文档 | `D:\WorkSpace\docs\misc\legado-pc\`（README/ARCHITECTURE/COMPATIBILITY/TEST_REPORT/STATUS + 39 张截图） |
 
@@ -26,7 +25,7 @@
 - 构建：`scripts\build.ps1` → Core / App / Tests 均 0 错误。
 - 测试：`scripts\test.ps1` → **58 / 58 通过**（规则引擎 18 + 服务集成 20 + HTTP TTS 单元 13 + 离屏 UI 5 + 离屏 TTS UI 2），全部在沙箱内完成：不启动可见程序、不触碰用户桌面、不抢占焦点。
 - 界面：39 张关键界面离屏渲染截图已归档并逐项目视检查（新增阅读菜单、主题切换后、菜单下一章、滚动模式菜单 m01–m04），修复点击切页/菜单缺失及换源候选排序问题（详见 TEST_REPORT.md §3）。
-- 发布：v1.2.0 自包含发布目录与压缩包已生成；桌面快捷方式已指向新版本目录。
+- 发布：v1.2.0 自包含发布目录 `dist\win-x64` 与压缩包 `dist\LegadoPC-1.2.0-win-x64.zip` 已生成；桌面快捷方式指向 `dist\win-x64\LegadoPC.exe`。按用户要求（INP-2219「强制替换重启」）已强制结束旧实例 PID 402300、覆盖 `dist\win-x64`、清理临时版本目录并重启，新进程 PID 410180 运行 v1.2.0（ProductVersion `1.2.0+52b7c0a`）。
 
 ## 使用方式（阅读页点击与菜单）
 

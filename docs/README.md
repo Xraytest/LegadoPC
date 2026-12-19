@@ -17,9 +17,9 @@
 - 源码仓库：`D:\WorkSpace\projects\misc\legado-pc\`（Git 仓库，见根目录 `README.md`）
 - 上游参考源码（只读快照）：`D:\WorkSpace\projects\misc\legado-pc\reference\legado-android\`
 - 发布产物：
-  - `D:\WorkSpace\projects\misc\legado-pc\dist\win-x64-1.2.0\LegadoPC.exe`（v1.2.0 自包含，无需安装 .NET 运行时；旧版 `dist\win-x64` 为 v1.1.0，运行中进程退出后可清理）
+  - `D:\WorkSpace\projects\misc\legado-pc\dist\win-x64\LegadoPC.exe`（v1.2.0 自包含，无需安装 .NET 运行时）
   - `D:\WorkSpace\projects\misc\legado-pc\dist\LegadoPC-1.2.0-win-x64.zip`（57.0 MB）
-  - 桌面快捷方式：`C:\Users\cheng\Desktop\开源阅读 Legado PC.lnk` → 指向 `dist\win-x64-1.2.0\LegadoPC.exe`
+  - 桌面快捷方式：`C:\Users\cheng\Desktop\开源阅读 Legado PC.lnk` → 指向 `dist\win-x64\LegadoPC.exe`
 
 ## 一句话能力清单
 
