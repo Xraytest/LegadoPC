@@ -4,6 +4,8 @@
 
 **C# · .NET 9 · WPF** ｜ **Windows 10 / 11 x64** ｜ **不含 Electron / WebView / 浏览器内核** ｜ **GPL-3.0**
 
+**GitHub**：<https://github.com/Xraytest/LegadoPC>
+
 [项目文档](docs/README.md) · [架构说明](docs/ARCHITECTURE.md) · [兼容性说明](docs/COMPATIBILITY.md) · [测试报告](docs/TEST_REPORT.md) · [交付状态](docs/STATUS.md)
 
 ---

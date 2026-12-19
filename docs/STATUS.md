@@ -8,6 +8,7 @@
 
 | 项 | 路径 / 值 |
 | --- | --- |
+| 公开仓库（GitHub） | https://github.com/Xraytest/LegadoPC （公开，分支 `main`，含 README、docs 文档与 35 张截图、reference 上游快照） |
 | 源码仓库 | `D:\WorkSpace\projects\misc\legado-pc\`（本地 Git 仓库，含 `src/`、`tests/`、`reference/`、`scripts/`、`README.md`、`LICENSE`） |
 | 发布目录（自包含 win-x64） | `D:\WorkSpace\projects\misc\legado-pc\dist\win-x64\`（约 134 MB，含 .NET 9 运行时，直接运行 `LegadoPC.exe`；已确认不含 System.Speech） |
 | 发布压缩包 | `D:\WorkSpace\projects\misc\legado-pc\dist\LegadoPC-1.1.0-win-x64.zip`（57.0 MB） |
