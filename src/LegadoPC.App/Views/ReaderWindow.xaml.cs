@@ -15,6 +15,7 @@ using LegadoPC.App.Services;
 using LegadoPC.Core.Models;
 using LegadoPC.Core.Services;
 using LegadoPC.Core.Storage;
+using LegadoPC.Core.Tts;
 
 namespace LegadoPC.App.Views;
 
@@ -84,17 +85,28 @@ public partial class ReaderWindow : Window
     private readonly DispatcherTimer _sessionTimer;
     private int _sessionSeconds;
 
-    // TTS
-    private bool _ttsActive;
-    private bool _ttsPaused;
-    private bool _ttsAutoNext;
-    private List<string> _ttsQueue = new();
-    private int _ttsParaIndex;
+    // 朗读（HTTP TTS）
+    private TtsPlaybackController? _tts;
+    private IAudioPlayback? _audioPlayback;
+    private TtsProgress? _lastTtsProgress;
+    private bool _ttsLoadingChapter;
+    private TimeSpan _ttsSleep = TimeSpan.Zero;
+    private static readonly TimeSpan[] TtsSleepOptions = { TimeSpan.Zero, TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(60) };
+    internal sealed class DocParagraph
+    {
+        public Paragraph Paragraph = null!;
+        public Run Run = null!;
+        public string Text = "";
+        public int Index;
+    }
+    private List<DocParagraph> _docParagraphs = new();
+    private DocParagraph? _highlightedParagraph;
+    private int _highlightStart;
+    private int _highlightLength;
+    private Brush _ttsHighlightBrush = Brushes.Transparent;
 
     // Toast
     private DispatcherTimer? _toastTimer;
-
-    private static Action? _ttsHandler;
 
     internal ReaderWindow(Book book, int initialChapterArg)
     {
@@ -112,8 +124,6 @@ public partial class ReaderWindow : Window
         _pageNoDescriptor?.AddValueChanged(PageViewer, OnPagePropertyChanged);
         _pageCountDescriptor?.AddValueChanged(PageViewer, OnPagePropertyChanged);
 
-        _ttsHandler = OnTtsCompleted;
-        AppServices.Tts.SpeakCompleted += _ttsHandler;
         PreviewMouseWheel += OnPreviewMouseWheel;
 
         _sessionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -124,11 +134,10 @@ public partial class ReaderWindow : Window
         Closed += (_, _) =>
         {
             _sessionTimer.Stop();
-            if (_ttsHandler != null) AppServices.Tts.SpeakCompleted -= _ttsHandler;
+            DisposeTts();
             _loadCts?.Cancel();
             _imageCts?.Cancel();
             _windowCts.Cancel();
-            StopTtsInternal();
         };
     }
 
@@ -265,17 +274,18 @@ public partial class ReaderWindow : Window
             _book.tocHtml = null;
             SelectCurrentInList();
             UpdateChapterButtons();
+            _highlightedParagraph = null;
             RebuildDocument(preservePermille: _pendingRestorePermille);
+            if (!_ttsLoadingChapter && _lastTtsProgress?.Sentence != null && _tts != null && _tts.IsActive)
+            {
+                // 排版重建文档后重新标注当前朗读句
+                ApplyTtsHighlight(_lastTtsProgress.Sentence);
+            }
             _loading = false;
             LoadingOverlay.Visibility = Visibility.Collapsed;
-            if (!initial && !_ttsAutoNext) AppServices.Store.UpsertBook(_book);
-            else if (initial) AppServices.Store.UpsertBook(_book);
+            if (!initial || _ttsLoadingChapter) AppServices.Store.UpsertBook(_book);
+            else AppServices.Store.UpsertBook(_book);
             StartAutoCache();
-            if (_ttsActive)
-            {
-                _ttsAutoNext = false;
-                StartTtsFromPercent(_pendingRestorePermille);
-            }
         }
         catch (OperationCanceledException)
         {
@@ -287,7 +297,6 @@ public partial class ReaderWindow : Window
             _loading = false;
             LoadingOverlay.Visibility = Visibility.Collapsed;
             ShowError($"加载章节失败：{_toc[Math.Clamp(index, 0, _toc.Count - 1)].title}\n{ex.Message}");
-            if (_ttsActive) StopTtsInternal();
         }
         finally
         {
@@ -393,6 +402,7 @@ public partial class ReaderWindow : Window
         SetRes("Danger", dark ? Color.FromRgb(0xE0, 0x68, 0x5A) : Color.FromRgb(0xC0, 0x39, 0x2B));
         SetRes("DangerSoft", Blend(bg, Color.FromRgb(0xC0, 0x39, 0x2B), 0.16));
         SetRes("Success", dark ? Color.FromRgb(0x5F, 0xBF, 0x92) : Color.FromRgb(0x2E, 0x7D, 0x5B));
+        _ttsHighlightBrush = BrushOf(Blend(bg, accent, dark ? 0.38 : 0.28));
     }
 
     private void RefreshFlowDocumentColors()
@@ -433,12 +443,13 @@ public partial class ReaderWindow : Window
 
         var paragraphs = result.paragraphs.Count > 0 ? result.paragraphs : new List<string> { "本章暂无正文内容。" };
         var imageQueue = new List<(Image img, string src)>();
+        var docParagraphs = new List<DocParagraph>();
         foreach (var line in paragraphs)
         {
             var matches = ImgRegex.Matches(line);
             if (matches.Count == 0)
             {
-                AddTextParagraph(doc, line, lineHeight, paraSpacing, indent);
+                AddTextParagraph(doc, docParagraphs, line, lineHeight, paraSpacing, indent);
                 continue;
             }
             var pos = 0;
@@ -447,7 +458,7 @@ public partial class ReaderWindow : Window
                 if (m.Index > pos)
                 {
                     var text = line[pos..m.Index];
-                    if (!string.IsNullOrWhiteSpace(text)) AddTextParagraph(doc, text, lineHeight, paraSpacing, indent);
+                    if (!string.IsNullOrWhiteSpace(text)) AddTextParagraph(doc, docParagraphs, text, lineHeight, paraSpacing, indent);
                 }
                 var src = m.Groups[1].Value;
                 AddImageBlock(doc, src, imageQueue, paraSpacing);
@@ -456,9 +467,11 @@ public partial class ReaderWindow : Window
             if (pos < line.Length)
             {
                 var tail = line[pos..];
-                if (!string.IsNullOrWhiteSpace(tail)) AddTextParagraph(doc, tail, lineHeight, paraSpacing, indent);
+                if (!string.IsNullOrWhiteSpace(tail)) AddTextParagraph(doc, docParagraphs, tail, lineHeight, paraSpacing, indent);
             }
         }
+        _docParagraphs = docParagraphs;
+        _highlightedParagraph = null;
 
         var gen = ++_restoreGeneration;
         var imageToken = _imageCts?.Token ?? _windowCts.Token;
@@ -469,16 +482,18 @@ public partial class ReaderWindow : Window
         return doc;
     }
 
-    private static void AddTextParagraph(FlowDocument doc, string text, double lineHeight, double paraSpacing, double indent)
+    private static void AddTextParagraph(FlowDocument doc, List<DocParagraph> list, string text, double lineHeight, double paraSpacing, double indent)
     {
+        var run = new Run(text);
         var p = new Paragraph
         {
             Margin = new Thickness(0, 0, 0, paraSpacing),
             TextIndent = indent,
             LineHeight = lineHeight,
         };
-        p.Inlines.Add(new Run(text));
+        p.Inlines.Add(run);
         doc.Blocks.Add(p);
+        list.Add(new DocParagraph { Paragraph = p, Run = run, Text = text, Index = list.Count });
     }
 
     private static void AddImageBlock(FlowDocument doc, string src, List<(Image img, string src)> queue, double paraSpacing)
@@ -553,6 +568,10 @@ public partial class ReaderWindow : Window
             NextPageButton.IsEnabled = true;
         }
         _document = doc;
+        if (_lastTtsProgress?.Sentence is { } curSentence && _tts != null && _tts.IsActive)
+        {
+            ApplyTtsHighlight(curSentence);
+        }
         ApplyPendingRestore();
     }
 
@@ -847,27 +866,25 @@ public partial class ReaderWindow : Window
     private async Task GoChapterAsync(int index, int restorePermille)
     {
         if (index < 0 || index >= _toc.Count) return;
+        var keepTts = _tts != null && _tts.IsActive;
+        if (keepTts) { _tts!.Stop(); _lastTtsProgress = null; ClearTtsHighlight(); }
         PersistCurrentProgressToBook();
         AppServices.Store.UpsertBook(_book);
         await LoadChapterAsync(index, restorePermille);
+        if (keepTts && !_chapterFailed) StartTtsAtPercent(restorePermille);
         FocusReader();
     }
 
     private async void PrevChapter_Click(object sender, RoutedEventArgs e)
     {
-        if (_chapterIndex > 0) { StopTtsIfNeededForManualNav(); await GoChapterAsync(_chapterIndex - 1, 0); }
+        if (_chapterIndex > 0) await GoChapterAsync(_chapterIndex - 1, 0);
         else ReaderToast("已经是第一章");
     }
 
     private async void NextChapter_Click(object sender, RoutedEventArgs e)
     {
-        if (_chapterIndex < _toc.Count - 1) { StopTtsIfNeededForManualNav(); await GoChapterAsync(_chapterIndex + 1, 0); }
+        if (_chapterIndex < _toc.Count - 1) await GoChapterAsync(_chapterIndex + 1, 0);
         else ReaderToast("已经是最后一章");
-    }
-
-    private void StopTtsIfNeededForManualNav()
-    {
-        if (_ttsActive) StopTtsInternal();
     }
 
     private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -1012,11 +1029,11 @@ public partial class ReaderWindow : Window
                 e.Handled = true;
                 break;
             case Key.OemOpenBrackets:
-                if (_chapterIndex > 0) { StopTtsIfNeededForManualNav(); _ = GoChapterAsync(_chapterIndex - 1, 0); }
+                if (_chapterIndex > 0) { _ = GoChapterAsync(_chapterIndex - 1, 0); }
                 e.Handled = true;
                 break;
             case Key.OemCloseBrackets:
-                if (_chapterIndex < _toc.Count - 1) { StopTtsIfNeededForManualNav(); _ = GoChapterAsync(_chapterIndex + 1, 0); }
+                if (_chapterIndex < _toc.Count - 1) { _ = GoChapterAsync(_chapterIndex + 1, 0); }
                 e.Handled = true;
                 break;
         }
@@ -1100,7 +1117,6 @@ public partial class ReaderWindow : Window
         var target = vm.Chapter.index;
         if (target == _chapterIndex) return;
         CloseDrawers();
-        StopTtsIfNeededForManualNav();
         await GoChapterAsync(target, 0);
     }
 
@@ -1146,7 +1162,6 @@ public partial class ReaderWindow : Window
         {
             win.Close();
             CloseDrawers();
-            StopTtsIfNeededForManualNav();
             await GoChapterAsync(chapterIndex, position);
         };
         win.ShowDialog();
@@ -1280,6 +1295,38 @@ public partial class ReaderWindow : Window
             FgColorBox.Text = s.readerTextColor;
             foreach (var child in ThemePresetPanel.Children.OfType<RadioButton>())
                 child.IsChecked = (child.Tag as string) == s.readerTheme;
+
+            // 朗读（HTTP TTS）
+            TtsSourceCombo.Items.Clear();
+            var ttsSources = AppServices.Store.HttpTtsSources.Where(x => x.enabled && !string.IsNullOrWhiteSpace(x.url))
+                .OrderBy(x => x.customOrder).ThenBy(x => x.id).ToList();
+            var selectedIndex = -1;
+            for (var i = 0; i < ttsSources.Count; i++)
+            {
+                TtsSourceCombo.Items.Add(new ComboBoxItem { Content = ttsSources[i].displayName, Tag = ttsSources[i].id });
+                if (ttsSources[i].id == s.ttsSourceId) selectedIndex = i;
+            }
+            if (ttsSources.Count == 0)
+            {
+                TtsSourceCombo.Items.Add(new ComboBoxItem { Content = "（未配置服务，请到 设置 → 朗读 添加）", Tag = 0L });
+                selectedIndex = 0;
+                TtsSourceHint.Text = "尚未配置 HTTP TTS 服务，点击朗读按钮会提示。";
+            }
+            else
+            {
+                if (selectedIndex < 0) selectedIndex = 0;
+                TtsSourceHint.Text = $"共 {ttsSources.Count} 个可用服务 · 模板变量 {{speakText}} / {{speakSpeed}}";
+            }
+            TtsSourceCombo.SelectedIndex = selectedIndex;
+            TtsRateSlider.Value = Math.Clamp(s.ttsRate, -5, 5);
+            TtsRateValue.Text = FormatTtsRate(s.ttsRate);
+            TtsVolumeSlider.Value = Math.Clamp(s.ttsVolume, 0, 100);
+            TtsVolumeValue.Text = $"{s.ttsVolume}%";
+            TtsPrefetchSlider.Value = Math.Clamp(s.ttsPrefetch, 0, 5);
+            TtsPrefetchValue.Text = $"{s.ttsPrefetch} 句";
+            TtsAutoNextCheck.IsChecked = s.ttsAutoNext;
+            TtsHighlightCheck.IsChecked = s.ttsHighlight;
+            TtsFollowCheck.IsChecked = s.ttsFollow;
         }
         catch { }
         finally { _initializing = false; }
@@ -1439,163 +1486,435 @@ public partial class ReaderWindow : Window
         s.readerPageWidth = d.readerPageWidth;
         s.readerAutoCache = d.readerAutoCache;
         s.chineseConvert = d.chineseConvert;
+        s.ttsRate = d.ttsRate;
+        s.ttsVolume = d.ttsVolume;
+        s.ttsAutoNext = d.ttsAutoNext;
+        s.ttsHighlight = d.ttsHighlight;
+        s.ttsFollow = d.ttsFollow;
+        s.ttsPrefetch = d.ttsPrefetch;
         AppServices.Store.SaveSettings();
+        _tts?.UpdateSpeed(CurrentSpeakSpeed());
+        _tts?.UpdateVolume(s.ttsVolume);
+        _tts?.UpdateAutoNext(s.ttsAutoNext);
+        _tts?.UpdatePrefetch(s.ttsPrefetch);
         ApplyReaderPalette();
         UpdateSettingsUiFromSettings();
         ApplyTypographyChange();
         ReaderToast("已恢复默认阅读设置");
     }
 
-    // ------------------------------------------------------------------ TTS
+    private void TtsSourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || !IsLoaded || TtsSourceCombo.SelectedItem is not ComboBoxItem item) return;
+        if (item.Tag is not long id || id == 0) return;
+        var s = AppServices.Store.Settings;
+        if (s.ttsSourceId == id) return;
+        s.ttsSourceId = id;
+        AppServices.Store.SaveSettings();
+        if (_tts != null && _tts.IsActive)
+        {
+            var pct = ComputePercent();
+            StopTts();
+            StartTtsAtPercent(pct);
+            ReaderToast("已切换朗读服务：" + item.Content);
+        }
+    }
 
-    private static string StripImg(string text) => ImgRegex.Replace(text, "").Trim();
+    private void TtsRateSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_initializing) return;
+        var s = AppServices.Store.Settings;
+        s.ttsRate = (int)Math.Round(TtsRateSlider.Value);
+        TtsRateValue.Text = FormatTtsRate(s.ttsRate);
+        AppServices.Store.SaveSettings();
+        _tts?.UpdateSpeed(CurrentSpeakSpeed());
+        if (IsLoaded) UpdateTtsUi();
+    }
+
+    private void TtsVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_initializing) return;
+        var s = AppServices.Store.Settings;
+        s.ttsVolume = (int)Math.Round(TtsVolumeSlider.Value);
+        TtsVolumeValue.Text = $"{s.ttsVolume}%";
+        AppServices.Store.SaveSettings();
+        _tts?.UpdateVolume(s.ttsVolume);
+    }
+
+    private void TtsPrefetchSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_initializing) return;
+        var s = AppServices.Store.Settings;
+        s.ttsPrefetch = (int)Math.Round(TtsPrefetchSlider.Value);
+        TtsPrefetchValue.Text = $"{s.ttsPrefetch} 句";
+        AppServices.Store.SaveSettings();
+        _tts?.UpdatePrefetch(s.ttsPrefetch);
+    }
+
+    private void TtsOption_Click(object sender, RoutedEventArgs e)
+    {
+        if (_initializing || !IsLoaded) return;
+        var s = AppServices.Store.Settings;
+        s.ttsAutoNext = TtsAutoNextCheck.IsChecked == true;
+        s.ttsHighlight = TtsHighlightCheck.IsChecked == true;
+        s.ttsFollow = TtsFollowCheck.IsChecked == true;
+        AppServices.Store.SaveSettings();
+        _tts?.UpdateAutoNext(s.ttsAutoNext);
+        if (!s.ttsHighlight) ClearTtsHighlight();
+        else if (_tts != null && _tts.IsActive && _lastTtsProgress?.Sentence is { } sentence) ApplyTtsHighlight(sentence);
+    }
+
+    // ------------------------------------------------------------------ 朗读（HTTP TTS 服务）
+
+    private void EnsureTtsController()
+    {
+        if (_tts != null) return;
+        _audioPlayback = AppServices.CreateAudioPlayback();
+        _tts = new TtsPlaybackController(AppServices.Tts, _audioPlayback);
+        _tts.ProgressChanged += OnTtsProgressChanged;
+        _tts.StateChanged += OnTtsStateChanged;
+        _tts.Notice += OnTtsNotice;
+    }
+
+    private void DisposeTts()
+    {
+        var c = _tts;
+        _tts = null;
+        if (c != null)
+        {
+            c.ProgressChanged -= OnTtsProgressChanged;
+            c.StateChanged -= OnTtsStateChanged;
+            c.Notice -= OnTtsNotice;
+            try { c.Stop(); } catch { }
+            try { c.Dispose(); } catch { }
+        }
+        _audioPlayback = null;
+        _lastTtsProgress = null;
+        ClearTtsHighlight();
+    }
+
+    private HttpTtsSource? ResolveTtsSource()
+    {
+        var enabled = AppServices.Store.HttpTtsSources.Where(x => x.enabled && !string.IsNullOrWhiteSpace(x.url)).OrderBy(x => x.customOrder).ThenBy(x => x.id).ToList();
+        if (enabled.Count == 0) return null;
+        var id = AppServices.Store.Settings.ttsSourceId;
+        return enabled.FirstOrDefault(x => x.id == id) ?? enabled[0];
+    }
+
+    private static double CurrentSpeakSpeed() => 5 + Math.Clamp(AppServices.Store.Settings.ttsRate, -5, 5);
+
+    private TtsPlaybackOptions BuildTtsOptions() => new()
+    {
+        Speed = CurrentSpeakSpeed(),
+        Volume = Math.Clamp(AppServices.Store.Settings.ttsVolume, 0, 100),
+        AutoNextChapter = AppServices.Store.Settings.ttsAutoNext,
+        PrefetchCount = Math.Clamp(AppServices.Store.Settings.ttsPrefetch, 0, 5),
+        SleepAfter = _ttsSleep,
+        MaxRetries = 1
+    };
+
+    private TtsChapterQueue BuildTtsQueue(string chapterTitle)
+    {
+        return TtsTextSplitter.BuildChapter(_docParagraphs.Select(p => p.Text).ToList(), chapterTitle);
+    }
+
+    private int FindTtsStartSentence(TtsChapterQueue queue, int permille)
+    {
+        if (queue.Sentences.Count == 0) return 0;
+        permille = Math.Clamp(permille, 0, 1000);
+        if (permille <= 0) return 0;
+        if (permille >= 1000) return queue.Sentences.Count - 1;
+        long total = 0;
+        foreach (var p in _docParagraphs) total += p.Text.Length + 1;
+        if (total <= 0) return 0;
+        var target = total * permille / 1000.0;
+        long runningBase = 0;
+        var paraStart = new Dictionary<int, long>();
+        for (var i = 0; i < _docParagraphs.Count; i++) { paraStart[i] = runningBase; runningBase += _docParagraphs[i].Text.Length + 1; }
+        for (var i = 0; i < queue.Sentences.Count; i++)
+        {
+            var s = queue.Sentences[i];
+            var off = (paraStart.TryGetValue(s.ParagraphIndex, out var b) ? b : 0) + s.Start + s.Length / 2.0;
+            if (off >= target) return i;
+        }
+        return queue.Sentences.Count - 1;
+    }
+
+    private void StartTtsAtPercent(int permille, bool announceErrors = true)
+    {
+        if (_docParagraphs.Count == 0 || _lastResult == null) { if (announceErrors) ReaderToast("正文尚未加载完成"); return; }
+        var source = ResolveTtsSource();
+        if (source == null)
+        {
+            if (announceErrors) ReaderToast("尚未配置 HTTP TTS 服务：请在“设置 → 朗读”中添加服务");
+            return;
+        }
+        var queue = BuildTtsQueue(_lastResult.title);
+        if (queue.Sentences.Count == 0) { if (announceErrors) ReaderToast("本章没有可朗读的文本"); return; }
+        var start = FindTtsStartSentence(queue, permille);
+        EnsureTtsController();
+        _lastTtsProgress = null;
+        ClearTtsHighlight();
+        _tts!.Start(queue, start, source, BuildTtsOptions(), LoadNextChapterForTtsAsync);
+        UpdateTtsUi();
+    }
+
+    private async Task<TtsChapterQueue?> LoadNextChapterForTtsAsync(CancellationToken ct)
+    {
+        if (_chapterIndex + 1 >= _toc.Count) return null;
+        var next = _chapterIndex + 1;
+        _ttsLoadingChapter = true;
+        try
+        {
+            await LoadChapterAsync(next, 0);
+            if (ct.IsCancellationRequested || _chapterFailed || _chapterIndex != next) return null;
+            return BuildTtsQueue(_lastResult?.title ?? _toc[next].title);
+        }
+        finally { _ttsLoadingChapter = false; }
+    }
 
     private void TtsToggle_Click(object sender, RoutedEventArgs e)
     {
-        if (!AppServices.Tts.IsAvailable)
+        if (_tts != null && _tts.IsActive)
         {
-            ReaderToast("当前系统未安装可用的语音合成引擎");
-            return;
-        }
-        if (_ttsActive)
-        {
-            if (AppServices.Tts.IsPaused)
-            {
-                AppServices.Tts.Resume();
-                _ttsPaused = false;
-            }
-            else
-            {
-                AppServices.Tts.Pause();
-                _ttsPaused = true;
-            }
+            _tts.TogglePause();
             UpdateTtsUi();
         }
         else
         {
-            if (_lastResult == null)
-            {
-                ReaderToast("正文尚未加载完成");
-                return;
-            }
-            StartTtsFromPercent(ComputePercent());
+            var pct = _lastResult == null ? 0 : ComputePercent();
+            StartTtsAtPercent(pct);
         }
-    }
-
-    private void StartTtsFromPercent(int permille)
-    {
-        if (_lastResult == null) return;
-        var paras = _lastResult.paragraphs.Select(StripImg).Where(p => p.Length > 0).ToList();
-        if (paras.Count == 0)
-        {
-            ReaderToast("本章没有可朗读的内容");
-            return;
-        }
-        var start = (int)Math.Floor(paras.Count * Math.Clamp(permille, 0, 1000) / 1000.0);
-        start = Math.Clamp(start, 0, Math.Max(0, paras.Count - 1));
-        _ttsQueue = paras;
-        _ttsParaIndex = start;
-        _ttsActive = true;
-        _ttsPaused = false;
-        var s = AppServices.Store.Settings;
-        AppServices.Tts.Configure(s.ttsVoice, s.ttsRate, s.ttsVolume);
-        TtsBar.Visibility = Visibility.Visible;
-        UpdateTtsUi();
-        SpeakNextTts();
-    }
-
-    private void SpeakNextTts()
-    {
-        if (!_ttsActive) return;
-        while (_ttsParaIndex < _ttsQueue.Count)
-        {
-            var text = _ttsQueue[_ttsParaIndex++];
-            if (string.IsNullOrWhiteSpace(text)) continue;
-            if (text.Length > 800) text = text[..800];
-            AppServices.Tts.Speak(text);
-            return;
-        }
-        // 本章朗读完毕 → 自动下一章
-        if (_chapterIndex < _toc.Count - 1)
-        {
-            _ttsAutoNext = true;
-            _ = Dispatcher.InvokeAsync(async () =>
-            {
-                if (!_ttsActive) return;
-                await GoChapterAsync(_chapterIndex + 1, 0);
-            });
-        }
-        else
-        {
-            _ = Dispatcher.InvokeAsync(() =>
-            {
-                ReaderToast("全书朗读完毕");
-                StopTtsInternal();
-            });
-        }
-    }
-
-    private void OnTtsCompleted()
-    {
-        Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (_ttsActive && !_ttsPaused) SpeakNextTts();
-        }));
-    }
-
-    private void UpdateTtsUi()
-    {
-        if (!_ttsActive)
-        {
-            TtsBar.Visibility = Visibility.Collapsed;
-            TtsButton.Foreground = (Brush)FindResource("TextSecondary");
-            return;
-        }
-        TtsBar.Visibility = Visibility.Visible;
-        TtsStatusText.Text = _ttsPaused ? "已暂停" : "正在朗读";
-        TtsPauseButton.Content = _ttsPaused ? "继续" : "暂停";
-        TtsButton.Foreground = (Brush)FindResource("Accent");
     }
 
     private void TtsPauseResume_Click(object sender, RoutedEventArgs e)
     {
-        if (!_ttsActive) return;
-        if (_ttsPaused) { AppServices.Tts.Resume(); _ttsPaused = false; }
-        else { AppServices.Tts.Pause(); _ttsPaused = true; }
+        if (_tts == null || !_tts.IsActive) return;
+        _tts.TogglePause();
         UpdateTtsUi();
     }
 
-    private void TtsStop_Click(object sender, RoutedEventArgs e) => StopTtsInternal();
+    private void TtsStop_Click(object sender, RoutedEventArgs e)
+    {
+        StopTts();
+        ReaderToast("已停止朗读");
+    }
+
+    private void StopTts()
+    {
+        if (_tts == null) return;
+        _tts.Stop();
+        _lastTtsProgress = null;
+        ClearTtsHighlight();
+        UpdateTtsUi();
+    }
+
+    private void TtsPrevSentence_Click(object sender, RoutedEventArgs e)
+    {
+        if (_tts == null || !_tts.IsActive) return;
+        _tts.Previous();
+    }
+
+    private void TtsNextSentence_Click(object sender, RoutedEventArgs e)
+    {
+        if (_tts == null || !_tts.IsActive) return;
+        _tts.Next();
+    }
 
     private async void TtsNextChapter_Click(object sender, RoutedEventArgs e)
     {
-        if (!_ttsActive) return;
-        TtsBar.Visibility = Visibility.Collapsed;
-        if (_chapterIndex < _toc.Count - 1)
+        if (_chapterIndex < _toc.Count - 1) await GoChapterAsync(_chapterIndex + 1, 0);
+        else ReaderToast("已经是最后一章");
+    }
+
+    private void TtsSleep_Click(object sender, RoutedEventArgs e)
+    {
+        var idx = Array.IndexOf(TtsSleepOptions, _ttsSleep);
+        if (idx < 0) idx = 0;
+        _ttsSleep = TtsSleepOptions[(idx + 1) % TtsSleepOptions.Length];
+        if (_tts != null && _tts.IsActive) _tts.SetSleep(_ttsSleep);
+        UpdateTtsUi();
+        if (_ttsSleep <= TimeSpan.Zero) ReaderToast("已关闭定时停止");
+        else ReaderToast($"定时停止：{_ttsSleep.TotalMinutes:0} 分钟后停止朗读");
+    }
+
+    private void ChangeTtsRate(int delta)
+    {
+        var s = AppServices.Store.Settings;
+        var newRate = Math.Clamp(s.ttsRate + delta, -5, 5);
+        if (newRate == s.ttsRate)
         {
-            _ttsAutoNext = true;
-            await GoChapterAsync(_chapterIndex + 1, 0);
+            ReaderToast(newRate >= 5 ? "语速已达上限" : "语速已达下限");
+            return;
+        }
+        s.ttsRate = newRate;
+        AppServices.Store.SaveSettings();
+        _tts?.UpdateSpeed(CurrentSpeakSpeed());
+        _initializing = true;
+        try
+        {
+            TtsRateSlider.Value = newRate;
+            TtsRateValue.Text = FormatTtsRate(newRate);
+        }
+        catch { }
+        _initializing = false;
+        UpdateTtsUi();
+        ReaderToast($"语速：{FormatTtsRate(newRate)}（speakSpeed {CurrentSpeakSpeed():0.#}）");
+    }
+
+    private static string FormatTtsRate(int rate) => rate > 0 ? $"+{rate}" : rate.ToString(CultureInfo.InvariantCulture);
+
+    private void TtsSpeedDown_Click(object sender, RoutedEventArgs e) => ChangeTtsRate(-1);
+    private void TtsSpeedUp_Click(object sender, RoutedEventArgs e) => ChangeTtsRate(+1);
+
+    private void OnTtsProgressChanged(TtsProgress p)
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(() => OnTtsProgressChanged(p))); return; }
+        _lastTtsProgress = p;
+        if (p.Sentence != null)
+        {
+            if (AppServices.Store.Settings.ttsHighlight) ApplyTtsHighlight(p.Sentence);
+            if (AppServices.Store.Settings.ttsFollow && (p.State == TtsPlaybackState.Buffering || p.State == TtsPlaybackState.Playing))
+                FollowTtsSentence(p.Sentence);
+        }
+        UpdateTtsUi();
+    }
+
+    private void OnTtsStateChanged(TtsPlaybackState state)
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(() => OnTtsStateChanged(state))); return; }
+        if (state == TtsPlaybackState.Completed) ReaderToast("全书朗读完毕");
+        if (state is TtsPlaybackState.Completed or TtsPlaybackState.Error or TtsPlaybackState.Idle)
+        {
+            _lastTtsProgress = null;
+            ClearTtsHighlight();
+        }
+        UpdateTtsUi();
+    }
+
+    private void OnTtsNotice(string message)
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(() => OnTtsNotice(message))); return; }
+        ReaderToast(message);
+    }
+
+    private void UpdateTtsUi()
+    {
+        var active = _tts != null && _tts.IsActive;
+        if (!active)
+        {
+            TtsBar.Visibility = Visibility.Collapsed;
+            try { TtsButton.Foreground = (Brush)FindResource("TextSecondary"); } catch { }
+            return;
+        }
+        TtsBar.Visibility = Visibility.Visible;
+        try { TtsButton.Foreground = (Brush)FindResource("Accent"); } catch { }
+        var ctrl = _tts!;
+        TtsPauseButton.Content = ctrl.IsPaused ? "继续" : "暂停";
+        var prog = _lastTtsProgress;
+        var sourceName = string.IsNullOrWhiteSpace(ctrl.ActiveSource?.displayName) ? "TTS 服务" : ctrl.ActiveSource!.displayName;
+        string stateText;
+        if (prog == null) stateText = "准备朗读…";
+        else if (ctrl.IsPaused) stateText = $"已暂停 · 第 {prog.SentenceIndex + 1}/{prog.SentenceCount} 句";
+        else if (prog.State == TtsPlaybackState.Buffering) stateText = $"缓冲中… 第 {prog.SentenceIndex + 1}/{prog.SentenceCount} 句";
+        else stateText = $"正在朗读 第 {prog.SentenceIndex + 1}/{prog.SentenceCount} 句";
+        TtsStatusText.Text = $"{stateText} · {sourceName}";
+        TtsSpeedText.Text = $"语速 {FormatTtsRate(AppServices.Store.Settings.ttsRate)}";
+        TtsSleepButton.Content = _ttsSleep <= TimeSpan.Zero ? "定时" : $"定时 {_ttsSleep.TotalMinutes:0}分";
+    }
+
+    private void ApplyTtsHighlight(TtsSentence? sentence)
+    {
+        if (!AppServices.Store.Settings.ttsHighlight) { ClearTtsHighlight(); return; }
+        if (sentence == null) { ClearTtsHighlight(); return; }
+        if (sentence.ParagraphIndex < 0 || sentence.ParagraphIndex >= _docParagraphs.Count) { ClearTtsHighlight(); return; }
+        var dp = _docParagraphs[sentence.ParagraphIndex];
+        if (_highlightedParagraph != null && !ReferenceEquals(_highlightedParagraph, dp)) ClearHighlightParagraph(_highlightedParagraph);
+        var text = dp.Text;
+        var st = Math.Clamp(sentence.Start, 0, text.Length);
+        var en = Math.Clamp(sentence.Start + sentence.Length, st, text.Length);
+        if (en <= st) return;
+        dp.Paragraph.Inlines.Clear();
+        if (st > 0) dp.Paragraph.Inlines.Add(new Run(text[..st]));
+        var hl = new Run(text[st..en]) { Background = _ttsHighlightBrush };
+        dp.Paragraph.Inlines.Add(hl);
+        if (en < text.Length) dp.Paragraph.Inlines.Add(new Run(text[en..]));
+        dp.Run = hl;
+        _highlightedParagraph = dp;
+        _highlightStart = st;
+        _highlightLength = en - st;
+    }
+
+    private static void ClearHighlightParagraph(DocParagraph dp)
+    {
+        dp.Paragraph.Inlines.Clear();
+        var run = new Run(dp.Text);
+        dp.Paragraph.Inlines.Add(run);
+        dp.Run = run;
+    }
+
+    private void ClearTtsHighlight()
+    {
+        if (_highlightedParagraph != null)
+        {
+            ClearHighlightParagraph(_highlightedParagraph);
+            _highlightedParagraph = null;
+        }
+        _highlightStart = 0;
+        _highlightLength = 0;
+    }
+
+    private void FollowTtsSentence(TtsSentence sentence)
+    {
+        if (_restorePending || _loading || _document == null) return;
+        if (sentence.ParagraphIndex < 0 || sentence.ParagraphIndex >= _docParagraphs.Count) return;
+        long total = 0, offset = 0;
+        for (var i = 0; i < _docParagraphs.Count; i++)
+        {
+            var len = _docParagraphs[i].Text.Length + 1;
+            if (i < sentence.ParagraphIndex) offset += len;
+            total += len;
+        }
+        offset += sentence.Start;
+        var frac = total <= 0 ? 0 : Math.Clamp(offset / (double)total, 0, 1);
+        var s = AppServices.Store.Settings;
+        var followed = false;
+        if (s.readerPageMode == "scroll")
+        {
+            EnsureScrollHooked();
+            if (_docScroll != null && _docScroll.ScrollableHeight > 0.5)
+            {
+                var target = _docScroll.ScrollableHeight * frac;
+                if (Math.Abs(_docScroll.VerticalOffset - target) > _docScroll.ViewportHeight * 0.55)
+                {
+                    _suppressProgress = true;
+                    try { _docScroll.ScrollToVerticalOffset(target); } finally { _suppressProgress = false; }
+                    followed = true;
+                }
+            }
         }
         else
         {
-            ReaderToast("已经是最后一章");
-            StopTtsInternal();
+            PageViewer.UpdateLayout();
+            var count = PageViewer.PageCount;
+            if (count > 1)
+            {
+                var target = Math.Clamp(1 + (int)Math.Round(frac * (count - 1)), 1, count);
+                if (PageViewer.MasterPageNumber != target && PageViewer.MasterPageNumber > 0)
+                {
+                    _suppressProgress = true;
+                    try { PageViewer.GoToPage(target); } finally { _suppressProgress = false; }
+                    followed = true;
+                }
+            }
         }
-    }
-
-    private void StopTtsInternal()
-    {
-        _ttsActive = false;
-        _ttsPaused = false;
-        _ttsAutoNext = false;
-        _ttsQueue = new();
-        try { AppServices.Tts.Stop(); } catch { }
-        try
+        if (followed && !_restorePending)
         {
-            TtsBar.Visibility = Visibility.Collapsed;
-            TtsButton.Foreground = (Brush)FindResource("TextSecondary");
+            var pct = ComputePercent();
+            _book.durChapterPos = pct;
+            _book.durChapterTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            UpdateProgressUi();
         }
-        catch { }
     }
 
     // ------------------------------------------------------------------ 关闭与计时
@@ -1629,7 +1948,7 @@ public partial class ReaderWindow : Window
     {
         try
         {
-            StopTtsInternal();
+            DisposeTts();
             if (_toc.Count > 0 && _chapterIndex >= 0)
             {
                 PersistCurrentProgressToBook();
@@ -1672,4 +1991,28 @@ public partial class ReaderWindow : Window
     internal void TestSetScrollMode(bool scroll) { AppServices.Store.Settings.readerPageMode = scroll ? "scroll" : "page"; AppServices.Store.SaveSettings(); RebuildDocument(ComputePercent()); }
     internal void TestSetFontSize(double size) { AppServices.Store.Settings.readerFontSize = size; AppServices.Store.SaveSettings(); ApplyTypographyChange(); }
     internal void TestCloseSimulate() => Window_Closing(this, new CancelEventArgs());
+
+    // ---- HTTP TTS 测试入口 ----
+    internal TtsPlaybackState TtsStateForTest => _tts?.State ?? TtsPlaybackState.Idle;
+    internal bool TtsBarVisibleForTest => TtsBar.Visibility == Visibility.Visible;
+    internal string TtsStatusForTest => TtsStatusText.Text;
+    internal int TtsSentenceIndexForTest => _lastTtsProgress?.SentenceIndex ?? -1;
+    internal int TtsSentenceCountForTest => _lastTtsProgress?.SentenceCount ?? 0;
+    internal bool TtsPausedForTest => _tts?.IsPaused == true;
+    internal string TtsHighlightedTextForTest =>
+        _highlightedParagraph != null && _highlightStart >= 0 && _highlightStart + _highlightLength <= _highlightedParagraph.Text.Length
+            ? _highlightedParagraph.Text.Substring(_highlightStart, _highlightLength) : "";
+    internal DocParagraph? HighlightedParagraphForTest => _highlightedParagraph;
+    internal int DocParagraphCountForTest => _docParagraphs.Count;
+    internal void TestStartTts(int permille = 0) => StartTtsAtPercent(permille);
+    internal void TestTtsTogglePause() { if (_tts != null && _tts.IsActive) { _tts.TogglePause(); UpdateTtsUi(); } }
+    internal void TestTtsNextSentence() => _tts?.Next();
+    internal void TestTtsPrevSentence() => _tts?.Previous();
+    internal void TestTtsStop() => StopTts();
+    internal void TestTtsSleepCycle() => TtsSleep_Click(this, new RoutedEventArgs());
+    internal void TestTtsRate(int delta) => ChangeTtsRate(delta);
+    internal string TtsSleepLabelForTest => TtsSleepButton.Content as string ?? "";
+    internal string TtsSpeedLabelForTest => TtsSpeedText.Text;
+    internal string ToastTextForTest => ReaderToastText.Text;
+    internal int TtsSourceComboCountForTest => TtsSourceCombo.Items.Count;
 }

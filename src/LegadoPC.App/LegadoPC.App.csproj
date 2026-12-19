@@ -4,10 +4,6 @@
     <ProjectReference Include="..\LegadoPC.Core\LegadoPC.Core.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="System.Speech" Version="9.0.0" />
-  </ItemGroup>
-
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net9.0-windows</TargetFramework>
@@ -17,9 +13,9 @@
     <AssemblyName>LegadoPC</AssemblyName>
     <RootNamespace>LegadoPC.App</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
-    <FileVersion>1.0.0.0</FileVersion>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <Version>1.1.0</Version>
+    <FileVersion>1.1.0.0</FileVersion>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
     <Product>开源阅读 · Legado PC</Product>
     <AssemblyTitle>开源阅读 · Legado PC</AssemblyTitle>
     <Description>原生 Windows 桌面阅读器（WPF / .NET），兼容 Legado 书源规则</Description>

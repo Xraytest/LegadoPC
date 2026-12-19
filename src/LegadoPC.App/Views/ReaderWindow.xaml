@@ -145,7 +145,7 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-            <Border x:Name="ReaderToastBar" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,22"
+            <Border x:Name="ReaderToastBar" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14,0,0"
                     Background="{DynamicResource TextPrimary}" CornerRadius="9" Padding="16,8" IsHitTestVisible="False" Opacity="0">
                 <TextBlock x:Name="ReaderToastText" Foreground="{DynamicResource BgWindow}" FontSize="12.5"/>
             </Border>
@@ -205,15 +205,23 @@
             </Grid>
         </Border>
 
-        <!-- TTS 迷你条 -->
-        <Border x:Name="TtsBar" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0"
-                Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="22" Padding="14,5" Panel.ZIndex="5">
+        <!-- 朗读（HTTP TTS）迷你控制条 -->
+        <Border x:Name="TtsBar" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14"
+                Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="22" Padding="12,5" Panel.ZIndex="5">
             <StackPanel Orientation="Horizontal">
                 <TextBlock Style="{StaticResource Icon}" Text="&#xE768;" FontSize="13" Foreground="{DynamicResource Accent}" Margin="2,0,8,0"/>
-                <TextBlock x:Name="TtsStatusText" AutomationProperties.AutomationId="ReaderTtsStatus" Text="正在朗读" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <Button x:Name="TtsPauseButton" Content="暂停" Style="{StaticResource GhostButton}" Padding="10,4" Click="TtsPauseResume_Click" AutomationProperties.AutomationId="TtsPauseButton"/>
-                <Button Content="停止" Style="{StaticResource GhostButton}" Padding="10,4" Click="TtsStop_Click" AutomationProperties.AutomationId="TtsStopButton"/>
-                <Button Content="下一章" Style="{StaticResource GhostButton}" Padding="10,4" Click="TtsNextChapter_Click"/>
+                <TextBlock x:Name="TtsStatusText" AutomationProperties.AutomationId="ReaderTtsStatus" Text="准备朗读…" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,8,0" MaxWidth="300" TextTrimming="CharacterEllipsis"/>
+                <Border Width="1" Height="16" Background="{DynamicResource BorderSubtle}" Margin="2,0,8,0"/>
+                <Button Content="上一句" Style="{StaticResource GhostButton}" Padding="8,4" FontSize="12" Click="TtsPrevSentence_Click" ToolTip="朗读上一句" AutomationProperties.AutomationId="TtsPrevSentenceButton"/>
+                <Button x:Name="TtsPauseButton" Content="暂停" Style="{StaticResource GhostButton}" Padding="8,4" FontSize="12" Click="TtsPauseResume_Click" ToolTip="暂停 / 继续朗读" AutomationProperties.AutomationId="TtsPauseButton"/>
+                <Button Content="下一句" Style="{StaticResource GhostButton}" Padding="8,4" FontSize="12" Click="TtsNextSentence_Click" ToolTip="朗读下一句" AutomationProperties.AutomationId="TtsNextSentenceButton"/>
+                <Button Content="下一章" Style="{StaticResource GhostButton}" Padding="8,4" FontSize="12" Click="TtsNextChapter_Click" ToolTip="跳到下一章朗读" AutomationProperties.AutomationId="TtsNextChapterButton"/>
+                <Button x:Name="TtsStopButton" Content="停止" Style="{StaticResource GhostButton}" Padding="8,4" FontSize="12" Click="TtsStop_Click" AutomationProperties.AutomationId="TtsStopButton"/>
+                <Border Width="1" Height="16" Background="{DynamicResource BorderSubtle}" Margin="4,0,6,0"/>
+                <Button x:Name="TtsSpeedDownButton" Content="−" FontWeight="SemiBold" FontSize="14" Style="{StaticResource IconButton}" Width="26" Height="26" Click="TtsSpeedDown_Click" ToolTip="降低语速（speakSpeed -1）" AutomationProperties.AutomationId="TtsSpeedDownButton"/>
+                <TextBlock x:Name="TtsSpeedText" Text="语速 0" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="1,0"/>
+                <Button x:Name="TtsSpeedUpButton" Content="+" FontWeight="SemiBold" FontSize="14" Style="{StaticResource IconButton}" Width="26" Height="26" Click="TtsSpeedUp_Click" ToolTip="提高语速（speakSpeed +1）" AutomationProperties.AutomationId="TtsSpeedUpButton"/>
+                <Button x:Name="TtsSleepButton" Content="定时" Style="{StaticResource GhostButton}" Padding="8,4" FontSize="12" Margin="4,0,0,0" Click="TtsSleep_Click" ToolTip="定时停止：关 / 15 / 30 / 60 分钟" AutomationProperties.AutomationId="TtsSleepButton"/>
             </StackPanel>
         </Border>
 
@@ -272,7 +280,7 @@
                         <TextBlock Style="{StaticResource Icon}" Text="&#xE711;" FontSize="12"/>
                     </Button>
                 </Grid>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,6,0">
+                <ScrollViewer x:Name="SettingsDrawerScroll" VerticalScrollBarVisibility="Auto" Margin="0,12,6,0">
                     <StackPanel Margin="2,0,6,12">
                         <TextBlock Text="主题" Style="{StaticResource SectionTitle}" FontSize="13"/>
                         <WrapPanel x:Name="ThemePresetPanel" Margin="0,8,0,6"/>
@@ -334,6 +342,31 @@
 
                         <CheckBox x:Name="AutoCacheCheck" Style="{StaticResource Switch}" Content="自动缓存后续章节" Margin="0,16,0,0" Click="OptionCheck_Click"/>
                         <CheckBox x:Name="ShowStatusCheck" Style="{StaticResource Switch}" Content="显示底部状态栏" Margin="0,12,0,0" Click="OptionCheck_Click"/>
+
+                        <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="0,18,0,12"/>
+                        <TextBlock Text="朗读（HTTP TTS 服务）" Style="{StaticResource SectionTitle}" FontSize="13"/>
+                        <TextBlock Text="朗读通过请求你配置的 HTTP TTS 服务获取音频；在“设置 → 朗读”中管理服务。"
+                                   Style="{StaticResource CaptionText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <ComboBox x:Name="TtsSourceCombo" Style="{StaticResource Combo}" Margin="0,8,0,0" SelectionChanged="TtsSourceCombo_SelectionChanged" AutomationProperties.AutomationId="ReaderTtsSourceCombo"/>
+                        <TextBlock x:Name="TtsSourceHint" Style="{StaticResource CaptionText}" Margin="2,5,0,0" TextWrapping="Wrap"/>
+                        <Grid Margin="0,10,0,0">
+                            <TextBlock Text="语速" Style="{StaticResource SectionTitle}" FontSize="13"/>
+                            <TextBlock x:Name="TtsRateValue" Style="{StaticResource CaptionText}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Slider x:Name="TtsRateSlider" Style="{StaticResource ModernSlider}" Minimum="-5" Maximum="5" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,6,0,0" ValueChanged="TtsRateSlider_ValueChanged" AutomationProperties.AutomationId="ReaderTtsRateSlider"/>
+                        <Grid Margin="0,8,0,0">
+                            <TextBlock Text="音量" Style="{StaticResource SectionTitle}" FontSize="13"/>
+                            <TextBlock x:Name="TtsVolumeValue" Style="{StaticResource CaptionText}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Slider x:Name="TtsVolumeSlider" Style="{StaticResource ModernSlider}" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Margin="0,6,0,0" ValueChanged="TtsVolumeSlider_ValueChanged"/>
+                        <Grid Margin="0,8,0,0">
+                            <TextBlock Text="预取句数" Style="{StaticResource SectionTitle}" FontSize="13"/>
+                            <TextBlock x:Name="TtsPrefetchValue" Style="{StaticResource CaptionText}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Slider x:Name="TtsPrefetchSlider" Style="{StaticResource ModernSlider}" Minimum="0" Maximum="5" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,6,0,0" ValueChanged="TtsPrefetchSlider_ValueChanged"/>
+                        <CheckBox x:Name="TtsAutoNextCheck" Style="{StaticResource Switch}" Content="本章读完自动续下一章" Margin="0,12,0,0" Click="TtsOption_Click"/>
+                        <CheckBox x:Name="TtsHighlightCheck" Style="{StaticResource Switch}" Content="高亮当前朗读句" Margin="0,10,0,0" Click="TtsOption_Click"/>
+                        <CheckBox x:Name="TtsFollowCheck" Style="{StaticResource Switch}" Content="自动翻页/滚动跟随朗读" Margin="0,10,0,0" Click="TtsOption_Click"/>
 
                         <Button Content="恢复默认阅读设置" Style="{StaticResource SecondaryButton}" Margin="0,20,0,0" Click="ResetReaderSettings_Click"/>
                     </StackPanel>

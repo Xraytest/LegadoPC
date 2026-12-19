@@ -5,6 +5,7 @@ using LegadoPC.Core.Models;
 using LegadoPC.Core.Rule;
 using LegadoPC.Core.Services;
 using LegadoPC.Core.Storage;
+using LegadoPC.Core.Tts;
 
 namespace LegadoPC.App.Services;
 
@@ -19,9 +20,17 @@ public static class AppServices
     public static RssService Rss { get; private set; } = null!;
     public static BackupService Backup { get; private set; } = null!;
     public static BookSourceTester Tester { get; private set; } = null!;
-    public static TtsService Tts { get; private set; } = null!;
+    public static HttpTtsService Tts { get; private set; } = null!;
 
-    public static string Version => "1.0.0";
+    /// <summary>测试注入点：为朗读控制器提供音频播放后端（默认 WPF MediaPlayer）。</summary>
+    public static Func<IAudioPlayback>? AudioPlaybackFactory { get; set; }
+
+    public static IAudioPlayback CreateAudioPlayback()
+    {
+        return AudioPlaybackFactory != null ? AudioPlaybackFactory() : new MediaPlayerAudioPlayback();
+    }
+
+    public static string Version => "1.1.0";
 
     public const string DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -40,8 +49,7 @@ public static class AppServices
         Rss = new RssService(Store, Runtime);
         Backup = new BackupService(Store);
         Tester = new BookSourceTester(Library.Web);
-        Tts = new TtsService();
-        Tts.Configure(Store.Settings.ttsVoice, Store.Settings.ttsRate, Store.Settings.ttsVolume);
+        Tts = new HttpTtsService(Runtime, Store.TtsCacheDir);
     }
 
     public static void ApplyNetworkSettings()
@@ -50,14 +58,12 @@ public static class AppServices
             ? DefaultUserAgent
             : Store.Settings.userAgent;
         Http.DefaultTimeoutMs = Math.Max(3, Store.Settings.timeoutSeconds) * 1000;
-        Tts.Configure(Store.Settings.ttsVoice, Store.Settings.ttsRate, Store.Settings.ttsVolume);
     }
 
     public static void Shutdown()
     {
         try { Store.SaveSettings(); } catch { }
         try { Http.Dispose(); } catch { }
-        try { Tts.Dispose(); } catch { }
     }
 }
 

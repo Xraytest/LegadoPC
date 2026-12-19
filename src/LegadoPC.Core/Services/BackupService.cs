@@ -14,6 +14,7 @@ public sealed class BackupSummary
     public int bookmarks { get; set; }
     public int rssSources { get; set; }
     public int rssArticles { get; set; }
+    public int ttsSources { get; set; }
     public int covers { get; set; }
 }
 
@@ -24,7 +25,7 @@ public sealed class BackupService
     private static readonly string[] DataFiles =
     {
         "books.json", "sources.json", "replace_rules.json", "bookmarks.json",
-        "rss_sources.json", "rss_articles.json", "settings.json", "search_keywords.json",
+        "rss_sources.json", "rss_articles.json", "tts_sources.json", "settings.json", "search_keywords.json",
         "reading_sessions.json", "variables.json"
     };
 
@@ -37,6 +38,7 @@ public sealed class BackupService
         _store.SaveReplaceRules();
         _store.SaveBookmarks();
         _store.SaveRss();
+        _store.SaveTtsSources();
         _store.SaveSettings();
         _store.SaveSearchKeywords();
         _store.SaveReadingSessions();
@@ -172,6 +174,21 @@ public sealed class BackupService
             summary.rssArticles = rssArticles.Count;
         }
         _store.SaveRss();
+
+        var ttsSources = ReadJson<List<HttpTtsSource>>("tts_sources.json");
+        if (ttsSources != null)
+        {
+            lock (_store)
+            {
+                foreach (var t in ttsSources)
+                {
+                    var idx = _store.HttpTtsSources.FindIndex(x => x.id == t.id);
+                    if (idx >= 0) _store.HttpTtsSources[idx] = t; else _store.HttpTtsSources.Add(t);
+                }
+            }
+            summary.ttsSources = ttsSources.Count;
+            _store.SaveTtsSources();
+        }
 
         var settings = ReadJson<AppSettings>("settings.json");
         if (settings != null)

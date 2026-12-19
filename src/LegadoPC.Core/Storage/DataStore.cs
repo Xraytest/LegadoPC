@@ -19,6 +19,7 @@ public sealed class DataStore
     public List<ReplaceRule> ReplaceRules { get; private set; } = new();
     public List<Bookmark> Bookmarks { get; private set; } = new();
     public List<RssSource> RssSources { get; private set; } = new();
+    public List<HttpTtsSource> HttpTtsSources { get; private set; } = new();
     public List<RssArticle> RssArticles { get; private set; } = new();
     public List<SearchKeyword> SearchKeywords { get; private set; } = new();
     public List<ReadingSession> ReadingSessions { get; private set; } = new();
@@ -76,6 +77,7 @@ public sealed class DataStore
             ReplaceRules = Load<List<ReplaceRule>>("replace_rules.json", () => new List<ReplaceRule>());
             Bookmarks = Load<List<Bookmark>>("bookmarks.json", () => new List<Bookmark>());
             RssSources = Load<List<RssSource>>("rss_sources.json", () => new List<RssSource>());
+            HttpTtsSources = Load<List<HttpTtsSource>>("tts_sources.json", () => new List<HttpTtsSource>());
             RssArticles = Load<List<RssArticle>>("rss_articles.json", () => new List<RssArticle>());
             SearchKeywords = Load<List<SearchKeyword>>("search_keywords.json", () => new List<SearchKeyword>());
             ReadingSessions = Load<List<ReadingSession>>("reading_sessions.json", () => new List<ReadingSession>());
@@ -103,6 +105,7 @@ public sealed class DataStore
     public void SaveReplaceRules() => Save("replace_rules.json", ReplaceRules);
     public void SaveBookmarks() => Save("bookmarks.json", Bookmarks);
     public void SaveRss() { Save("rss_sources.json", RssSources); Save("rss_articles.json", RssArticles); }
+    public void SaveTtsSources() => Save("tts_sources.json", HttpTtsSources);
     public void SaveSearchKeywords() => Save("search_keywords.json", SearchKeywords);
     public void SaveReadingSessions() => Save("reading_sessions.json", ReadingSessions);
     public void SaveSettings() => Save("settings.json", Settings);
@@ -335,12 +338,89 @@ public sealed class DataStore
         return total;
     }
 
+    public string TtsCacheDir => Path.Combine(CacheDir, "tts");
+
+    public void ClearTtsCache()
+    {
+        try { if (Directory.Exists(TtsCacheDir)) Directory.Delete(TtsCacheDir, true); } catch { }
+        Directory.CreateDirectory(TtsCacheDir);
+    }
+
+    public (int files, long bytes) GetTtsCacheStats()
+    {
+        try
+        {
+            if (!Directory.Exists(TtsCacheDir)) return (0, 0);
+            var files = Directory.GetFiles(TtsCacheDir);
+            return (files.Length, files.Sum(f => new FileInfo(f).Length));
+        }
+        catch { return (0, 0); }
+    }
+
     public void ClearAllCaches()
     {
         ClearChapterCache();
         ClearCoverCache();
         try { if (Directory.Exists(CacheDir)) Directory.Delete(CacheDir, true); } catch { }
         Directory.CreateDirectory(CacheDir);
+        Directory.CreateDirectory(TtsCacheDir);
+    }
+
+    // ------------------------------------------------------------------ HTTP TTS 服务
+
+    public void UpsertTtsSource(HttpTtsSource source)
+    {
+        lock (_lock)
+        {
+            var index = HttpTtsSources.FindIndex(s => s.id == source.id);
+            if (index >= 0) HttpTtsSources[index] = source; else HttpTtsSources.Add(source);
+        }
+        SaveTtsSources();
+    }
+
+    public void RemoveTtsSource(long id)
+    {
+        lock (_lock) HttpTtsSources.RemoveAll(s => s.id == id);
+        SaveTtsSources();
+    }
+
+    /// <summary>解析 HTTP TTS 服务 JSON（单个对象、数组、{httpTTS:[...]} 或 Legado 导出格式）。</summary>
+    public static List<HttpTtsSource> ParseTtsSourcesJson(string json, out List<string> errors)
+    {
+        errors = new List<string>();
+        var result = new List<HttpTtsSource>();
+        if (string.IsNullOrWhiteSpace(json)) return result;
+        try
+        {
+            var token = Newtonsoft.Json.Linq.JToken.Parse(json);
+            IEnumerable<Newtonsoft.Json.Linq.JToken> items;
+            if (token is Newtonsoft.Json.Linq.JArray arr) items = arr;
+            else if (token is Newtonsoft.Json.Linq.JObject jo)
+            {
+                if (jo["httpTTS"] is Newtonsoft.Json.Linq.JArray inner) items = inner;
+                else if (jo["httpTts"] is Newtonsoft.Json.Linq.JArray inner2) items = inner2;
+                else items = new[] { token };
+            }
+            else { errors.Add("不是有效的 TTS 服务 JSON"); return result; }
+            foreach (var item in items)
+            {
+                try
+                {
+                    var src = item.ToObject<HttpTtsSource>(JsonSerializer.Create(Models.Settings.DefaultSettings));
+                    if (src == null || string.IsNullOrWhiteSpace(src.url)) { errors.Add("TTS 服务缺少 url，已跳过"); continue; }
+                    if (string.IsNullOrWhiteSpace(src.name)) src.name = src.url;
+                    result.Add(src);
+                }
+                catch (Exception ex) { errors.Add($"TTS 服务解析失败：{ex.Message}"); }
+            }
+        }
+        catch (Exception ex) { errors.Add("JSON 解析失败：" + ex.Message); }
+        return result;
+    }
+
+    public static string TtsSourcesToJson(IEnumerable<HttpTtsSource> sources)
+    {
+        return JsonConvert.SerializeObject(sources.ToList(), Formatting.Indented, Models.Settings.DefaultSettings);
     }
 
     // ------------------------------------------------------------------ 书源导入导出辅助

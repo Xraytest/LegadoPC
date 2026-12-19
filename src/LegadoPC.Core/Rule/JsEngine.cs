@@ -25,7 +25,7 @@ public sealed class JsRunContext
     public string? title;
     public string? nextChapterUrl;
     public string? speakText;
-    public int? speakSpeed;
+    public double? speakSpeed;
     public string? redirectUrl;
     public Func<string, string>? getVar;
     public Action<string, string>? putVar;

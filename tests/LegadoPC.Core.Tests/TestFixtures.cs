@@ -1,3 +1,4 @@
+using Newtonsoft.Json.Linq;
 using System.IO.Compression;
 using System.Text;
 using LegadoPC.Core.Models;
@@ -161,6 +162,36 @@ public static class TestFixtures
 """;
             return TestResponse.Text(atom, "application/atom+xml; charset=utf-8");
         }
+        if (path == "/tts/get")
+        {
+            // GET TTS：返回 WAV 或按 format=mp3 返回伪 MP3
+            return TestResponse.FromBytes(TinyWav, "audio/wav");
+        }
+        if (path == "/tts/post")
+        {
+            var fmt = "";
+            try { fmt = JObject.Parse(req.Body)["format"]?.ToString() ?? ""; } catch { }
+            if (fmt == "mp3") return TestResponse.FromBytes(TinyMp3, "audio/mpeg");
+            return TestResponse.FromBytes(TinyWav, "audio/wav");
+        }
+        if (path == "/tts/form")
+        {
+            var form = TestServer.ParseQuery(req.Body);
+            if (form.GetValueOrDefault("speed") == "9") return TestResponse.FromBytes(TinyMp3, "audio/mpeg");
+            return TestResponse.FromBytes(TinyWav, "audio/wav");
+        }
+        if (path == "/tts/error-json") return TestResponse.Json("{\"error\":\"quota exceeded\"}");
+        if (path == "/tts/error-text") return TestResponse.Text("bad request: missing parameter");
+        if (path == "/tts/badtype") return TestResponse.FromBytes(TinyWav, "audio/wav");
+        if (path == "/tts/ogg") return TestResponse.FromBytes(new byte[] { (byte)'O', (byte)'g', (byte)'g', (byte)'S', 0, 2, 0, 0, 1, 2, 3, 4 }, "audio/ogg");
+        if (path == "/tts/empty") return TestResponse.FromBytes(Array.Empty<byte>(), "audio/wav");
+        if (path == "/tts/500") return TestResponse.Text("server boom", "text/plain", 500);
+        if (path == "/tts/delay")
+        {
+            var ms = int.TryParse(query.GetValueOrDefault("ms", "120"), out var mm) ? Math.Clamp(mm, 0, 1200) : 120;
+            Thread.Sleep(ms);
+            return TestResponse.FromBytes(TinyWav, "audio/wav");
+        }
         if (path.StartsWith("/cover/"))
         {
             // 1x1 PNG
@@ -175,6 +206,44 @@ public static class TestFixtures
 
     public static readonly byte[] TinyPng = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+
+    /// <summary>有效的最小 16bit PCM 单声道 WAV（8kHz，60ms 静音）。</summary>
+    public static readonly byte[] TinyWav = BuildWav(8000, 60);
+
+    /// <summary>最小伪 MP3（ID3 头 + 填充，仅用于格式识别与测试）。</summary>
+    public static readonly byte[] TinyMp3 = BuildFakeMp3();
+
+    public static byte[] BuildWav(int sampleRate, int durationMs, short sample = 0)
+    {
+        var samples = Math.Max(1, sampleRate * durationMs / 1000);
+        var dataBytes = samples * 2;
+        using var ms = new MemoryStream();
+        using var bw = new BinaryWriter(ms, Encoding.ASCII, true);
+        bw.Write(Encoding.ASCII.GetBytes("RIFF"));
+        bw.Write(36 + dataBytes);
+        bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+        bw.Write(Encoding.ASCII.GetBytes("fmt "));
+        bw.Write(16);
+        bw.Write((short)1); // PCM
+        bw.Write((short)1); // mono
+        bw.Write(sampleRate);
+        bw.Write(sampleRate * 2);
+        bw.Write((short)2);
+        bw.Write((short)16);
+        bw.Write(Encoding.ASCII.GetBytes("data"));
+        bw.Write(dataBytes);
+        for (var i = 0; i < samples; i++) bw.Write(sample);
+        bw.Flush();
+        return ms.ToArray();
+    }
+
+    private static byte[] BuildFakeMp3()
+    {
+        var data = new byte[256];
+        data[0] = (byte)'I'; data[1] = (byte)'D'; data[2] = (byte)'3';
+        data[3] = 3; data[4] = 0; data[5] = 0; data[6] = 0; data[7] = 0; data[8] = 0; data[9] = 0;
+        return data;
+    }
 
     private static (string title, string author) BookMeta(int id) => id switch
     {

@@ -6,6 +6,8 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using LegadoPC.App.Services;
 using LegadoPC.Core.Models;
+using LegadoPC.Core.Storage;
+using LegadoPC.Core.Tts;
 using Microsoft.Win32;
 
 namespace LegadoPC.App.Views;
@@ -24,14 +26,30 @@ public partial class SettingsView : UserControl, INavigationAware
 
     private bool _init = true;
     private bool _presetsBuilt;
+    private List<TtsSourceVm> _ttsVms = new();
+    private IAudioPlayback? _previewAudio;
+    private CancellationTokenSource? _previewCts;
+    private int _previewToken;
+    private bool _previewing;
+
+    public sealed class TtsSourceVm
+    {
+        public HttpTtsSource Source { get; init; } = null!;
+        public long Id => Source.id;
+        public string Name => Source.displayName;
+        public string Summary => (Source.enabled ? "" : "[已停用] ") + Source.displaySummary + (string.IsNullOrWhiteSpace(Source.body) ? "" : " · 含请求体模板");
+        public Visibility ActiveVisibility { get; set; } = Visibility.Collapsed;
+    }
 
     public SettingsView()
     {
         InitializeComponent();
+        Unloaded += (_, _) => StopTtsPreviewInternal(resetStatus: true);
     }
 
     public void OnNavigatedTo()
     {
+        StopTtsPreviewInternal(resetStatus: true);
         LoadFromSettings();
     }
 
@@ -137,19 +155,17 @@ public partial class SettingsView : UserControl, INavigationAware
             ThreadsSlider.Value = Math.Clamp(s.searchThreads, 1, 16);
             ThreadsValue.Text = $"{Math.Clamp(s.searchThreads, 1, 16)} 个";
 
-            VoiceCombo.Items.Clear();
-            VoiceCombo.Items.Add(new ComboBoxItem { Content = "系统默认语音", Tag = "" });
-            var voices = AppServices.Tts.GetVoices();
-            foreach (var v in voices) VoiceCombo.Items.Add(new ComboBoxItem { Content = v, Tag = v });
-            SelectComboByTag(VoiceCombo, s.ttsVoice ?? "");
-            if (VoiceCombo.SelectedIndex < 0) VoiceCombo.SelectedIndex = 0;
-            RateSlider.Value = Math.Clamp(s.ttsRate, -10, 10);
+            RateSlider.Value = Math.Clamp(s.ttsRate, -5, 5);
             VolumeSlider.Value = Math.Clamp(s.ttsVolume, 0, 100);
-            RateValue.Text = s.ttsRate > 0 ? $"+{s.ttsRate}" : s.ttsRate.ToString(CultureInfo.InvariantCulture);
+            PrefetchSlider.Value = Math.Clamp(s.ttsPrefetch, 0, 5);
+            RateValue.Text = FormatTtsRate(s.ttsRate);
             VolumeValue.Text = $"{s.ttsVolume}%";
-            VoiceHint.Text = AppServices.Tts.IsAvailable
-                ? (voices.Count > 0 ? $"已检测到 {voices.Count} 个系统语音。朗读时可在阅读界面顶部点击朗读按钮或按 T 键。" : "系统未安装语音包，请到 Windows 设置 → 时间和语言 → 语音 中添加语音。")
-                : "当前系统不支持语音合成（System.Speech 不可用）。";
+            PrefetchValue.Text = $"{s.ttsPrefetch} 句";
+            TtsAutoNextCheck.IsChecked = s.ttsAutoNext;
+            TtsHighlightCheck.IsChecked = s.ttsHighlight;
+            TtsFollowCheck.IsChecked = s.ttsFollow;
+            TtsPreviewStatus.Text = "";
+            RefreshTtsList(s.ttsSourceId);
 
             LoadDataStats();
             VersionText.Text = $"版本 {AppServices.Version} · .NET {Environment.Version} · Windows 原生 WPF 应用";
@@ -175,6 +191,85 @@ public partial class SettingsView : UserControl, INavigationAware
         catch { }
         DataStatsText.Text = $"书架 {store.Books.Count} 本 · 书源 {store.Sources.Count} 个 · 替换规则 {store.ReplaceRules.Count} 条 · 书签 {store.Bookmarks.Count} 个 · 订阅 {store.RssSources.Count} 个 · 累计阅读 {UiUtil.FormatDuration(store.GetTotalReadingSeconds())}";
         CacheSizeText.Text = $"缓存占用：{UiUtil.FormatSize(store.GetCacheSizeBytes())}（章节缓存 {chapters} 个文件）· 数据目录：{store.Root}";
+        var (ttsFiles, ttsBytes) = AppServices.Tts.GetCacheStats();
+        var ttsEnabled = store.HttpTtsSources.Count(x => x.enabled && !string.IsNullOrWhiteSpace(x.url));
+        if (TtsCacheText != null)
+            TtsCacheText.Text = $"朗读缓存：{ttsFiles} 个音频片段，{UiUtil.FormatSize(ttsBytes)} · 已配置 TTS 服务 {store.HttpTtsSources.Count} 个（可用 {ttsEnabled} 个）";
+    }
+
+    private static string FormatTtsRate(int rate) => rate > 0 ? $"+{rate}" : rate.ToString(CultureInfo.InvariantCulture);
+
+    private HttpTtsSource? ResolveActiveTtsSource()
+    {
+        var store = AppServices.Store;
+        var enabled = store.HttpTtsSources.Where(x => x.enabled && !string.IsNullOrWhiteSpace(x.url)).OrderBy(x => x.customOrder).ThenBy(x => x.id).ToList();
+        if (enabled.Count == 0) return null;
+        var id = store.Settings.ttsSourceId;
+        return enabled.FirstOrDefault(x => x.id == id) ?? enabled[0];
+    }
+
+    internal int TtsCountForTest => _ttsVms.Count;
+    internal string TtsPreviewStatusForTest => TtsPreviewStatus.Text;
+    internal string TtsHintForTest => TtsHint.Text;
+
+    private void RefreshTtsList(long? preferId = null)
+    {
+        var oldInit = _init;
+        _init = true;
+        try
+        {
+            var store = AppServices.Store;
+            var active = ResolveActiveTtsSource();
+            var activeId = active?.id ?? 0;
+            var list = store.HttpTtsSources.OrderBy(x => x.customOrder).ThenBy(x => x.id).ToList();
+            _ttsVms = list.Select(src => new TtsSourceVm { Source = src, ActiveVisibility = src.id == activeId ? Visibility.Visible : Visibility.Collapsed }).ToList();
+            TtsSourceList.ItemsSource = _ttsVms;
+            var pick = _ttsVms.FirstOrDefault(v => v.Id == (preferId ?? activeId)) ?? _ttsVms.FirstOrDefault();
+            TtsSourceList.SelectedItem = pick;
+            if (pick == null && _ttsVms.Count > 0) TtsSourceList.SelectedIndex = 0;
+            UpdateTtsHint();
+            TtsPreviewStopButton.Visibility = _previewing ? Visibility.Visible : Visibility.Collapsed;
+        }
+        finally { _init = oldInit; }
+    }
+
+    private void UpdateTtsHint()
+    {
+        var store = AppServices.Store;
+        if (_ttsVms.Count == 0)
+        {
+            TtsHint.Text = "还没有 TTS 服务：点击“添加服务”，填写返回音频流的地址模板，例如 https://tts.example.com/speech?text={{encodeURIComponent(speakText)}}&speed={{speakSpeed}} 。服务返回 MP3 或 WAV 音频流即可，响应不能是 JSON/纯文本错误。";
+            return;
+        }
+        var active = ResolveActiveTtsSource();
+        var enabled = store.HttpTtsSources.Count(x => x.enabled && !string.IsNullOrWhiteSpace(x.url));
+        TtsHint.Text = $"共 {store.HttpTtsSources.Count} 个服务（可用 {enabled} 个）· 当前：{active?.displayName ?? "无可用服务"} · 阅读时点击顶部朗读按钮或按 T 键开始朗读。";
+    }
+
+    private void UpdateActiveBadges(long activeId)
+    {
+        foreach (var vm in _ttsVms) vm.ActiveVisibility = vm.Id == activeId ? Visibility.Visible : Visibility.Collapsed;
+        try { TtsSourceList.Items.Refresh(); } catch { }
+        UpdateTtsHint();
+    }
+
+    private void TtsSourceList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_init) return;
+        if (TtsSourceList.SelectedItem is not TtsSourceVm vm) return;
+        var s = AppServices.Store.Settings;
+        if (!vm.Source.enabled || string.IsNullOrWhiteSpace(vm.Source.url))
+        {
+            TtsPreviewStatus.Text = "该服务已停用或地址为空，无法设为当前服务";
+            return;
+        }
+        if (s.ttsSourceId != vm.Id)
+        {
+            s.ttsSourceId = vm.Id;
+            AppServices.Store.SaveSettings();
+        }
+        UpdateActiveBadges(vm.Id);
+        TtsPreviewStatus.Text = $"当前服务：{vm.Name}";
     }
 
     private void UpdatePreview()
@@ -254,18 +349,13 @@ public partial class SettingsView : UserControl, INavigationAware
         s.readerPageWidth = PageWidthSlider.Value;
         s.readerCacheNextCount = (int)Math.Round(CacheCountSlider.Value);
         s.searchThreads = (int)Math.Round(ThreadsSlider.Value);
-        s.ttsRate = (int)Math.Round(RateSlider.Value);
-        s.ttsVolume = (int)Math.Round(VolumeSlider.Value);
         FontSizeValue.Text = $"{s.readerFontSize:0} px";
         LineHeightValue.Text = $"{s.readerLineHeight:0.00} 倍";
         ParaSpacingValue.Text = $"{s.readerParagraphSpacing:0.0} 字";
         PageWidthValue.Text = $"{s.readerPageWidth:0} px";
         CacheCountValue.Text = $"{s.readerCacheNextCount} 章";
         ThreadsValue.Text = $"{s.searchThreads} 个";
-        RateValue.Text = s.ttsRate > 0 ? $"+{s.ttsRate}" : s.ttsRate.ToString(CultureInfo.InvariantCulture);
-        VolumeValue.Text = $"{s.ttsVolume}%";
         AppServices.Store.SaveSettings();
-        AppServices.Tts.Configure(s.ttsVoice, s.ttsRate, s.ttsVolume);
         UpdatePreview();
     }
 
@@ -327,26 +417,230 @@ public partial class SettingsView : UserControl, INavigationAware
         MainWindow.Instance?.Toast("网络设置已保存并应用" + (proxy.Length > 0 ? "（代理修改将在重启应用后生效）" : ""));
     }
 
-    private void VoiceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void TtsSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_init || VoiceCombo.SelectedItem is not ComboBoxItem item) return;
+        if (_init || !IsLoaded) return;
         var s = AppServices.Store.Settings;
-        s.ttsVoice = string.IsNullOrEmpty(item.Tag as string) ? null : item.Tag as string;
+        s.ttsRate = (int)Math.Round(RateSlider.Value);
+        s.ttsVolume = (int)Math.Round(VolumeSlider.Value);
+        s.ttsPrefetch = (int)Math.Round(PrefetchSlider.Value);
+        RateValue.Text = FormatTtsRate(s.ttsRate);
+        VolumeValue.Text = $"{s.ttsVolume}%";
+        PrefetchValue.Text = $"{s.ttsPrefetch} 句";
         AppServices.Store.SaveSettings();
-        AppServices.Tts.Configure(s.ttsVoice, s.ttsRate, s.ttsVolume);
     }
 
-    private void TestVoice_Click(object sender, RoutedEventArgs e)
+    private void TtsOption_Click(object sender, RoutedEventArgs e)
     {
-        if (!AppServices.Tts.IsAvailable)
+        if (_init || !IsLoaded) return;
+        var s = AppServices.Store.Settings;
+        s.ttsAutoNext = TtsAutoNextCheck.IsChecked == true;
+        s.ttsHighlight = TtsHighlightCheck.IsChecked == true;
+        s.ttsFollow = TtsFollowCheck.IsChecked == true;
+        AppServices.Store.SaveSettings();
+    }
+
+    private void AddTtsSource_Click(object sender, RoutedEventArgs e)
+    {
+        var win = new TtsSourceEditWindow(null) { Owner = Window.GetWindow(this) };
+        win.ShowDialog();
+        if (win.Saved)
         {
-            MainWindow.Instance?.Toast("当前系统不支持语音合成");
+            LoadFromSettings();
+            LoadDataStats();
+            MainWindow.Instance?.Toast("已添加 TTS 服务");
+        }
+    }
+
+    private void EditTtsSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (TtsSourceList.SelectedItem is not TtsSourceVm vm)
+        {
+            MainWindow.Instance?.Toast("请先在列表中选择要编辑的 TTS 服务");
             return;
         }
-        var s = AppServices.Store.Settings;
-        AppServices.Tts.Configure(s.ttsVoice, s.ttsRate, s.ttsVolume);
-        AppServices.Tts.Speak("你好，欢迎使用开源阅读。");
-        MainWindow.Instance?.Toast("正在试听朗读效果…");
+        var win = new TtsSourceEditWindow(vm.Source) { Owner = Window.GetWindow(this) };
+        win.ShowDialog();
+        if (win.Saved)
+        {
+            LoadFromSettings();
+            LoadDataStats();
+            MainWindow.Instance?.Toast("TTS 服务已保存");
+        }
+    }
+
+    private void DeleteTtsSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (TtsSourceList.SelectedItem is not TtsSourceVm vm)
+        {
+            MainWindow.Instance?.Toast("请先在列表中选择要删除的 TTS 服务");
+            return;
+        }
+        if (!UiUtil.Confirm(Window.GetWindow(this), $"确定删除 TTS 服务“{vm.Name}”吗？\n{vm.Source.url}", "删除 TTS 服务")) return;
+        AppServices.Store.RemoveTtsSource(vm.Id);
+        if (AppServices.Store.Settings.ttsSourceId == vm.Id)
+        {
+            AppServices.Store.Settings.ttsSourceId = 0;
+            AppServices.Store.SaveSettings();
+        }
+        LoadFromSettings();
+        LoadDataStats();
+        MainWindow.Instance?.Toast("已删除 TTS 服务");
+    }
+
+    private void ImportTtsSources_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "导入 TTS 服务",
+            Filter = "TTS 服务 JSON (*.json;*.txt)|*.json;*.txt|所有文件 (*.*)|*.*",
+            Multiselect = true
+        };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+        var allErrors = new List<string>();
+        var added = 0;
+        var updated = 0;
+        foreach (var file in dlg.FileNames)
+        {
+            try
+            {
+                var list = ParseTtsImport(File.ReadAllText(file), allErrors);
+                foreach (var src in list)
+                {
+                    if (AppServices.Store.HttpTtsSources.Any(x => x.id == src.id)) updated++;
+                    else added++;
+                    AppServices.Store.UpsertTtsSource(src);
+                }
+            }
+            catch (Exception ex) { allErrors.Add(System.IO.Path.GetFileName(file) + "：" + ex.Message); }
+        }
+        LoadFromSettings();
+        LoadDataStats();
+        MainWindow.Instance?.Toast($"导入 TTS 服务：新增 {added}，更新 {updated}" + (allErrors.Count > 0 ? $"，{allErrors.Count} 条失败" : ""));
+        if (allErrors.Count > 0)
+            UiUtil.ShowInfo(Window.GetWindow(this), "部分内容解析失败：\n\n" + string.Join("\n", allErrors.Take(8)), "导入 TTS 服务");
+    }
+
+    private static List<HttpTtsSource> ParseTtsImport(string text, List<string> errors)
+    {
+        var list = DataStore.ParseTtsSourcesJson(text, out var errs);
+        errors.AddRange(errs);
+        return list;
+    }
+
+    private void ExportTtsSources_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog { Title = "导出 TTS 服务", Filter = "JSON 文件 (*.json)|*.json", FileName = "TTS服务.json" };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+        try
+        {
+            File.WriteAllText(dlg.FileName, DataStore.TtsSourcesToJson(AppServices.Store.HttpTtsSources), new System.Text.UTF8Encoding(false));
+            MainWindow.Instance?.Toast($"已导出 {AppServices.Store.HttpTtsSources.Count} 个 TTS 服务");
+        }
+        catch (Exception ex) { UiUtil.ShowInfo(Window.GetWindow(this), "导出失败：" + ex.Message); }
+    }
+
+    private void StopTtsPreviewInternal(bool resetStatus)
+    {
+        _previewCts?.Cancel();
+        _previewCts = null;
+        _previewToken++;
+        _previewing = false;
+        try { _previewAudio?.Stop(); } catch { }
+        if (TtsPreviewStopButton != null) TtsPreviewStopButton.Visibility = Visibility.Collapsed;
+        if (TtsPreviewButton != null) TtsPreviewButton.IsEnabled = true;
+        if (resetStatus && TtsPreviewStatus != null) TtsPreviewStatus.Text = "";
+    }
+
+    private void EnsurePreviewAudio()
+    {
+        if (_previewAudio != null) return;
+        _previewAudio = AppServices.CreateAudioPlayback();
+        _previewAudio.PlaybackEnded += token =>
+        {
+            if (token != _previewToken) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _previewing = false;
+                TtsPreviewStatus.Text = "试听完成";
+                TtsPreviewStopButton.Visibility = Visibility.Collapsed;
+            }));
+        };
+        _previewAudio.PlaybackFailed += (token, message) =>
+        {
+            if (token != _previewToken) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _previewing = false;
+                TtsPreviewStatus.Text = "播放失败：" + message;
+                TtsPreviewStopButton.Visibility = Visibility.Collapsed;
+                MainWindow.Instance?.Toast("试听播放失败：" + message);
+            }));
+        };
+    }
+
+    private void TestTts_Click(object sender, RoutedEventArgs e) => _ = RunTtsPreviewAsync();
+
+    internal Task RunTtsPreviewForTestAsync() => RunTtsPreviewAsync();
+
+    private async Task RunTtsPreviewAsync()
+    {
+        var source = ResolveActiveTtsSource();
+        if (source == null)
+        {
+            TtsPreviewStatus.Text = "没有可用的 TTS 服务，请先添加并启用服务。";
+            MainWindow.Instance?.Toast("请先添加可用的 TTS 服务");
+            return;
+        }
+        StopTtsPreviewInternal(resetStatus: false);
+        var cts = new CancellationTokenSource();
+        _previewCts = cts;
+        var ct = cts.Token;
+        TtsPreviewButton.IsEnabled = false;
+        TtsPreviewStopButton.Visibility = Visibility.Visible;
+        TtsPreviewStatus.Text = $"正在请求“{source.displayName}”…";
+        try
+        {
+            var s = AppServices.Store.Settings;
+            var speed = 5 + Math.Clamp(s.ttsRate, -5, 5);
+            var path = await AppServices.Tts.GetAudioFileAsync(source, "你好，这是一段在线朗读服务的试听文本。", speed, ct);
+            if (ct.IsCancellationRequested) return;
+            EnsurePreviewAudio();
+            var token = ++_previewToken;
+            _previewing = true;
+            TtsPreviewStatus.Text = $"已获取音频（{new FileInfo(path).Length / 1024.0:0.0} KB），正在播放…";
+            TtsPreviewStopButton.IsEnabled = true;
+            await _previewAudio!.PlayFileAsync(path, s.ttsVolume, token, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            TtsPreviewStatus.Text = "已取消试听";
+        }
+        catch (Exception ex)
+        {
+            TtsPreviewStatus.Text = "试听失败：" + ex.Message;
+            MainWindow.Instance?.Toast("试听失败：" + ex.Message);
+            TtsPreviewStopButton.Visibility = Visibility.Collapsed;
+        }
+        finally
+        {
+            TtsPreviewButton.IsEnabled = true;
+            if (!_previewing) TtsPreviewStopButton.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void StopTtsPreview_Click(object sender, RoutedEventArgs e)
+    {
+        StopTtsPreviewInternal(resetStatus: false);
+        TtsPreviewStatus.Text = "已停止试听";
+    }
+
+    private void ClearTtsCache_Click(object sender, RoutedEventArgs e)
+    {
+        if (!UiUtil.Confirm(Window.GetWindow(this), "确定清理全部朗读音频缓存吗？之后朗读会重新请求 TTS 服务。", "清理朗读缓存")) return;
+        AppServices.Tts.ClearCache();
+        LoadDataStats();
+        MainWindow.Instance?.Toast("朗读缓存已清理");
     }
 
     private void OpenDataDir_Click(object sender, RoutedEventArgs e)

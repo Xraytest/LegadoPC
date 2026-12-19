@@ -241,10 +241,14 @@ public class AppSettings
     public int searchThreads { get; set; } = 8;
     public string? proxy { get; set; }
 
-    // 语音
-    public string? ttsVoice { get; set; }
-    public int ttsRate { get; set; } = 0; // -10..10
-    public int ttsVolume { get; set; } = 100;
+    // 朗读（HTTP TTS 服务）
+    public long ttsSourceId { get; set; } // 选中的 HTTP TTS 服务 id（0 = 首个启用服务）
+    public int ttsRate { get; set; } = 0; // -5..+5，映射为 speakSpeed = 5 + ttsRate（0..10）
+    public int ttsVolume { get; set; } = 100; // 0..100（播放音量）
+    public bool ttsAutoNext { get; set; } = true; // 本章读完自动续下一章
+    public bool ttsFollow { get; set; } = true; // 朗读时高亮并自动翻页/滚动跟随
+    public bool ttsHighlight { get; set; } = true; // 高亮当前朗读句
+    public int ttsPrefetch { get; set; } = 2; // 预取后续句数（0..5）
 
     // 更新
     public bool autoCheckUpdateOnOpen { get; set; } = false;
