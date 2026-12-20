@@ -23,6 +23,20 @@ public partial class MainWindow : Window
         Loaded += OnLoaded;
         Closing += OnClosing;
         Activated += (_, _) => { if (_current.Length > 0 && _views.TryGetValue(_current, out var v) && v is INavigationAware nav) nav.OnActivated(); };
+        AppServices.Sync.RemoteProgressApplied += OnSyncRemoteApplied;
+        Closed += (_, _) => AppServices.Sync.RemoteProgressApplied -= OnSyncRemoteApplied;
+    }
+
+    private void OnSyncRemoteApplied(LegadoPC.Core.Sync.SyncProgressItem item, LegadoPC.Core.Models.Book book)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            try { Dispatcher.BeginInvoke(new Action(() => OnSyncRemoteApplied(item, book))); } catch { }
+            return;
+        }
+        if (_current == "bookshelf" && _views.TryGetValue("bookshelf", out var v) && v is BookshelfView bv) bv.Reload();
+        var from = string.IsNullOrWhiteSpace(item.deviceName) ? "其他设备" : item.deviceName.Trim();
+        Toast($"《{book.name}》阅读进度已同步（来自 {from}）");
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)

@@ -5,6 +5,7 @@ using LegadoPC.Core.Models;
 using LegadoPC.Core.Rule;
 using LegadoPC.Core.Services;
 using LegadoPC.Core.Storage;
+using LegadoPC.Core.Sync;
 using LegadoPC.Core.Tts;
 
 namespace LegadoPC.App.Services;
@@ -21,6 +22,7 @@ public static class AppServices
     public static BackupService Backup { get; private set; } = null!;
     public static BookSourceTester Tester { get; private set; } = null!;
     public static HttpTtsService Tts { get; private set; } = null!;
+    public static ProgressSyncService Sync { get; private set; } = null!;
 
     /// <summary>测试注入点：为朗读控制器提供音频播放后端（默认 WPF MediaPlayer）。</summary>
     public static Func<IAudioPlayback>? AudioPlaybackFactory { get; set; }
@@ -30,7 +32,7 @@ public static class AppServices
         return AudioPlaybackFactory != null ? AudioPlaybackFactory() : new MediaPlayerAudioPlayback();
     }
 
-    public static string Version => "1.2.1";
+    public static string Version => "1.3.0";
 
     public const string DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -50,7 +52,10 @@ public static class AppServices
         Backup = new BackupService(Store);
         Tester = new BookSourceTester(Library.Web);
         Tts = new HttpTtsService(Runtime, Store.TtsCacheDir);
+        Sync = new ProgressSyncService(Store);
     }
+
+    public static void StartSync() => Sync.Start();
 
     public static void ApplyNetworkSettings()
     {
@@ -62,6 +67,7 @@ public static class AppServices
 
     public static void Shutdown()
     {
+        try { Sync?.Stop(); } catch { }
         try { Store.SaveSettings(); } catch { }
         try { Http.Dispose(); } catch { }
     }

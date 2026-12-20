@@ -63,6 +63,65 @@
     </io.legado.app.lib.prefs.PreferenceCategory>
 
     <io.legado.app.lib.prefs.PreferenceCategory
+        android:title="@string/sync_realtime_set"
+        app:allowDividerBelow="false"
+        app:iconSpaceReserved="false"
+        app:layout="@layout/view_preference_category">
+
+        <io.legado.app.lib.prefs.SwitchPreference
+            android:defaultValue="true"
+            android:key="syncRealtimeEnabled"
+            android:summary="@string/sync_realtime_enabled_s"
+            android:title="@string/sync_realtime_enabled_t"
+            app:allowDividerAbove="false"
+            app:allowDividerBelow="false"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.EditTextPreference
+            android:defaultValue="https://47.114.118.194:18500"
+            android:key="syncRealtimeUrl"
+            android:summary="@string/sync_realtime_url_s"
+            android:title="@string/sync_realtime_url_t"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.EditTextPreference
+            android:key="syncRealtimeToken"
+            android:summary="@string/sync_realtime_token_s"
+            android:title="@string/sync_realtime_token_t"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.EditTextPreference
+            android:key="syncRealtimeDeviceName"
+            android:summary="@string/sync_realtime_device_s"
+            android:title="@string/sync_realtime_device_t"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.EditTextPreference
+            android:defaultValue="DD:04:F5:3B:AD:2E:21:A4:97:72:A3:FD:BB:CE:B6:00:D7:5C:B0:EF:60:73:48:E4:96:08:C7:D3:40:3A:28:89"
+            android:key="syncRealtimeCertFp"
+            android:summary="@string/sync_realtime_fp_s"
+            android:title="@string/sync_realtime_fp_t"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="syncRealtimeTest"
+            android:title="@string/sync_realtime_test_t"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="syncRealtimeSyncNow"
+            android:title="@string/sync_realtime_sync_t"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="syncRealtimeStatus"
+            android:summary="@string/sync_realtime_status_s"
+            android:title="@string/sync_realtime_status_t"
+            app:iconSpaceReserved="false" />
+
+    </io.legado.app.lib.prefs.PreferenceCategory>
+
+    <io.legado.app.lib.prefs.PreferenceCategory
         android:title="@string/backup_restore"
         app:allowDividerBelow="false"
         app:iconSpaceReserved="false"

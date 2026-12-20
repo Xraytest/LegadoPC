@@ -15,6 +15,7 @@ using LegadoPC.App.Services;
 using LegadoPC.Core.Models;
 using LegadoPC.Core.Services;
 using LegadoPC.Core.Storage;
+using LegadoPC.Core.Sync;
 using LegadoPC.Core.Tts;
 
 namespace LegadoPC.App.Views;
@@ -113,6 +114,11 @@ public partial class ReaderWindow : Window
     // Toast
     private DispatcherTimer? _toastTimer;
 
+    // 实时阅读进度同步（来自手机 / 其他设备）
+    private long? _remoteApplyChapterTime;
+    private string? _remoteApplyChapterTitle;
+    private long? _restoreKeepsTime;
+
     internal ReaderWindow(Book book, int initialChapterArg)
     {
         InitializeComponent();
@@ -136,8 +142,10 @@ public partial class ReaderWindow : Window
         _sessionTimer.Start();
 
         Loaded += (_, _) => { FocusReader(); };
+        AppServices.Sync.RemoteProgressApplied += OnRemoteProgressApplied;
         Closed += (_, _) =>
         {
+            AppServices.Sync.RemoteProgressApplied -= OnRemoteProgressApplied;
             _sessionTimer.Stop();
             DisposeTts();
             _loadCts?.Cancel();
@@ -250,6 +258,11 @@ public partial class ReaderWindow : Window
         _imageCts = new CancellationTokenSource();
         _loading = true;
         _pendingRestorePermille = Math.Clamp(restorePermille, 0, 1000);
+        var remoteTime = _remoteApplyChapterTime;
+        var remoteTitle = _remoteApplyChapterTitle;
+        _remoteApplyChapterTime = null;
+        _remoteApplyChapterTitle = null;
+        _restoreKeepsTime = null;
         if (!initial) LoadingText.Text = "正在加载正文…";
         LoadingOverlay.Visibility = Visibility.Visible;
         ErrorPanel.Visibility = Visibility.Collapsed;
@@ -259,16 +272,18 @@ public partial class ReaderWindow : Window
             var result = await AppServices.Library.GetReadContentAsync(_book, chapter, _toc, cts.Token);
             if (cts.IsCancellationRequested) return;
             // 切换章节前保存上一章进度
-            if (_chapterIndex >= 0 && _chapterIndex < _toc.Count && !initial) PersistCurrentProgressToBook();
+            if (_chapterIndex >= 0 && _chapterIndex < _toc.Count && !initial && !remoteTime.HasValue) PersistCurrentProgressToBook();
             _chapterIndex = index;
             _lastResult = result;
             HideError();
             TopChapterTitle.Text = result.title;
             TopBookTitle.Text = _book.name;
             _book.durChapterIndex = index;
-            _book.durChapterTitle = result.title;
+            _book.durChapterTitle = remoteTime.HasValue && !string.IsNullOrWhiteSpace(remoteTitle) ? remoteTitle! : result.title;
             _book.durChapterPos = _pendingRestorePermille;
-            _book.durChapterTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            _book.durChapterTime = remoteTime ?? (initial ? _book.durChapterTime : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            if (remoteTime.HasValue) _restoreKeepsTime = remoteTime;
+            else if (initial) _restoreKeepsTime = _book.durChapterTime;
             _book.totalChapterNum = _toc.Count;
             if (_book.isLocal)
             {
@@ -290,6 +305,7 @@ public partial class ReaderWindow : Window
             LoadingOverlay.Visibility = Visibility.Collapsed;
             if (!initial || _ttsLoadingChapter) AppServices.Store.UpsertBook(_book);
             else AppServices.Store.UpsertBook(_book);
+            if (!initial && !remoteTime.HasValue) NotifyLocalBookProgress();
             StartAutoCache();
         }
         catch (OperationCanceledException)
@@ -319,6 +335,7 @@ public partial class ReaderWindow : Window
         _book.durChapterIndex = _chapterIndex;
         _book.durChapterTitle = _lastResult?.title ?? _toc[_chapterIndex].title;
         _book.durChapterTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        NotifyLocalBookProgress();
     }
 
     private void UpdateChapterButtons()
@@ -667,7 +684,9 @@ public partial class ReaderWindow : Window
         _restoreTimer?.Stop();
         _restoreTimer = null;
         _book.durChapterPos = ComputePercent();
-        _book.durChapterTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var keepTime = _restoreKeepsTime;
+        _restoreKeepsTime = null;
+        _book.durChapterTime = keepTime ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         _pendingRestorePermille = _book.durChapterPos;
         UpdateProgressUi();
     }
@@ -738,6 +757,7 @@ public partial class ReaderWindow : Window
         _book.durChapterPos = pct;
         _book.durChapterTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         UpdateProgressUi();
+        NotifyLocalBookProgress();
     }
 
     private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
@@ -748,6 +768,7 @@ public partial class ReaderWindow : Window
         _book.durChapterPos = pct;
         _book.durChapterTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         UpdateProgressUi();
+        NotifyLocalBookProgress();
     }
 
     private void EnsureScrollHooked()
@@ -777,7 +798,9 @@ public partial class ReaderWindow : Window
             _docScroll.ScrollToVerticalOffset(_docScroll.ScrollableHeight * pct / 1000.0);
             _suppressProgress = false;
             _book.durChapterPos = pct;
+            _book.durChapterTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             UpdateProgressUi(pct);
+            NotifyLocalBookProgress();
         }
         else
         {
@@ -789,7 +812,9 @@ public partial class ReaderWindow : Window
             _suppressProgress = false;
             var pct = ComputePercent();
             _book.durChapterPos = pct;
+            _book.durChapterTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             UpdateProgressUi();
+            NotifyLocalBookProgress();
         }
     }
 
@@ -1934,7 +1959,98 @@ public partial class ReaderWindow : Window
             _book.durChapterPos = pct;
             _book.durChapterTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             UpdateProgressUi();
+            NotifyLocalBookProgress();
         }
+    }
+
+    // ------------------------------------------------------------------ 实时阅读进度同步（手机 ↔ PC）
+
+    private void NotifyLocalBookProgress()
+    {
+        if (_book.durChapterTime <= 0) return;
+        try { AppServices.Sync.NotifyLocalProgress(_book); } catch { }
+    }
+
+    private void OnRemoteProgressApplied(SyncProgressItem item, Book book)
+    {
+        if (item == null || book == null) return;
+        if (!ReferenceEquals(book, _book) && book.bookUrl != _book.bookUrl) return;
+        if (item.deviceId.Length > 0 && item.deviceId == AppServices.Sync.DeviceId) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            try { Dispatcher.BeginInvoke(new Action(() => OnRemoteProgressApplied(item, book))); } catch { }
+            return;
+        }
+        if (_toc.Count == 0) return;
+        var idx = Math.Clamp(item.chapterIndex, 0, _toc.Count - 1);
+        var permille = Math.Clamp(item.chapterPos, 0, 1000);
+        var from = string.IsNullOrWhiteSpace(item.deviceName) ? "其他设备" : item.deviceName.Trim();
+        if (idx == _chapterIndex && !_loading)
+        {
+            ApplyRemotePermille(permille);
+            _book.durChapterIndex = idx;
+            if (!string.IsNullOrWhiteSpace(item.chapterTitle)) _book.durChapterTitle = item.chapterTitle;
+            _book.durChapterPos = ComputePercent();
+            _book.durChapterTime = item.chapterTime;
+            if (_restorePending) _restoreKeepsTime = item.chapterTime;
+            AppServices.Store.UpsertBook(_book);
+            UpdateProgressUi();
+            ReaderToast($"已同步来自「{from}」的阅读进度");
+        }
+        else
+        {
+            _remoteApplyChapterTime = item.chapterTime;
+            _remoteApplyChapterTitle = item.chapterTitle;
+            _ = ApplyRemoteChapterAsync(idx, permille, from);
+        }
+    }
+
+    private async Task ApplyRemoteChapterAsync(int index, int permille, string from)
+    {
+        if (_tts != null && _tts.IsActive)
+        {
+            try { _tts.Stop(); } catch { }
+            _lastTtsProgress = null;
+            ClearTtsHighlight();
+        }
+        await LoadChapterAsync(index, permille);
+        if (!_chapterFailed) ReaderToast($"已同步来自「{from}」的阅读进度");
+    }
+
+    private void ApplyRemotePermille(int permille)
+    {
+        permille = Math.Clamp(permille, 0, 1000);
+        _pendingRestorePermille = permille;
+        if (_restorePending)
+        {
+            _restoreTries = 0;
+            ApplyPendingRestore();
+            return;
+        }
+        if (_document == null) return;
+        _suppressProgress = true;
+        try
+        {
+            var s = AppServices.Store.Settings;
+            if (s.readerPageMode == "scroll")
+            {
+                EnsureScrollHooked();
+                if (_docScroll != null && _docScroll.ScrollableHeight > 0.5)
+                    _docScroll.ScrollToVerticalOffset(_docScroll.ScrollableHeight * permille / 1000.0);
+            }
+            else
+            {
+                PageViewer.UpdateLayout();
+                var count = PageViewer.PageCount;
+                if (count > 1)
+                {
+                    var target = Math.Clamp(1 + (int)Math.Round(permille / 1000.0 * (count - 1)), 1, count);
+                    if (PageViewer.MasterPageNumber != target) PageViewer.GoToPage(target);
+                }
+            }
+        }
+        catch { }
+        finally { _suppressProgress = false; }
     }
 
     // ------------------------------------------------------------------ 阅读页点击切页与阅读菜单
@@ -2379,6 +2495,9 @@ public partial class ReaderWindow : Window
     internal bool MenuTtsNextEnabledForTest => MenuTtsNextButton.IsEnabled;
     internal bool MenuTtsStopEnabledForTest => MenuTtsStopButton.IsEnabled;
     internal string MenuBookmarkTextForTest => MenuBookmarkText.Text;
+    internal void TestApplyRemoteProgress(SyncProgressItem item) => OnRemoteProgressApplied(item, _book);
+    internal long DurChapterTimeForTest => _book.durChapterTime;
+    internal int DurChapterPosForTest => _book.durChapterPos;
     internal bool TocDrawerOpenForTest => TocPanel.Visibility == Visibility.Visible;
     internal bool SettingsDrawerOpenForTest => SettingsPanel.Visibility == Visibility.Visible;
     internal double ScrollOffsetForTest { get { EnsureScrollHooked(); return _docScroll?.VerticalOffset ?? 0; } }

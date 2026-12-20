@@ -250,6 +250,14 @@ public class AppSettings
     public bool ttsHighlight { get; set; } = true; // 高亮当前朗读句
     public int ttsPrefetch { get; set; } = 2; // 预取后续句数（0..5）
 
+    // 阅读进度实时同步（legado-sync，ali01）
+    public bool syncEnabled { get; set; } = true; // 启用后与手机版实时同步阅读进度
+    public string syncServerUrl { get; set; } = "https://47.114.118.194:18500";
+    public string syncToken { get; set; } = ""; // 同步密钥（仅保存在本机设置中，不写入仓库）
+    public string syncCertFingerprint { get; set; } = "DD:04:F5:3B:AD:2E:21:A4:97:72:A3:FD:BB:CE:B6:00:D7:5C:B0:EF:60:73:48:E4:96:08:C7:D3:40:3A:28:89"; // 服务器自签证书 SHA-256 指纹（可留空则按系统 CA 校验）
+    public string syncDeviceName { get; set; } = ""; // 留空使用计算机名
+    public string syncDeviceId { get; set; } = ""; // 首次启动自动生成并持久化
+
     // 更新
     public bool autoCheckUpdateOnOpen { get; set; } = false;
 

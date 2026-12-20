@@ -116,6 +116,11 @@ public sealed class DataStore
         lock (_lock) return Books.FirstOrDefault(b => b.bookUrl == bookUrl);
     }
 
+    public List<Book> SnapshotBooks()
+    {
+        lock (_lock) return Books.ToList();
+    }
+
     public void UpsertBook(Book book)
     {
         lock (_lock)

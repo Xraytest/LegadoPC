@@ -7,6 +7,7 @@ using System.Windows.Media;
 using LegadoPC.App.Services;
 using LegadoPC.Core.Models;
 using LegadoPC.Core.Storage;
+using LegadoPC.Core.Sync;
 using LegadoPC.Core.Tts;
 using Microsoft.Win32;
 
@@ -31,6 +32,9 @@ public partial class SettingsView : UserControl, INavigationAware
     private CancellationTokenSource? _previewCts;
     private int _previewToken;
     private bool _previewing;
+    private bool _syncSubscribed;
+    private bool _syncBusy;
+    private string? _syncOverrideText;
 
     public sealed class TtsSourceVm
     {
@@ -44,14 +48,149 @@ public partial class SettingsView : UserControl, INavigationAware
     public SettingsView()
     {
         InitializeComponent();
-        Unloaded += (_, _) => StopTtsPreviewInternal(resetStatus: true);
+        Unloaded += (_, _) =>
+        {
+            StopTtsPreviewInternal(resetStatus: true);
+            UnhookSyncEvents();
+        };
     }
 
     public void OnNavigatedTo()
     {
         StopTtsPreviewInternal(resetStatus: true);
         LoadFromSettings();
+        HookSyncEvents();
+        UpdateSyncStatusUi();
     }
+
+    // ------------------------------------------------------------------ 阅读进度实时同步
+
+    private void HookSyncEvents()
+    {
+        if (_syncSubscribed) return;
+        AppServices.Sync.StatusChanged += OnSyncStatusChanged;
+        _syncSubscribed = true;
+    }
+
+    private void UnhookSyncEvents()
+    {
+        if (!_syncSubscribed) return;
+        AppServices.Sync.StatusChanged -= OnSyncStatusChanged;
+        _syncSubscribed = false;
+    }
+
+    private void OnSyncStatusChanged()
+    {
+        try { Dispatcher.BeginInvoke(new Action(() => UpdateSyncStatusUi())); } catch { }
+    }
+
+    private void UpdateSyncStatusUi(string? overrideText = null)
+    {
+        if (SyncStatusText == null) return;
+        var svc = AppServices.Sync;
+        if (overrideText != null) _syncOverrideText = overrideText;
+        if (_syncOverrideText != null)
+        {
+            SyncStatusText.Text = _syncOverrideText;
+        }
+        else
+        {
+            var text = svc.StatusMessage;
+            if (svc.LastSyncAtMs > 0)
+                text += " · 最近同步 " + DateTimeOffset.FromUnixTimeMilliseconds(svc.LastSyncAtMs).ToLocalTime().ToString("HH:mm:ss");
+            SyncStatusText.Text = text;
+        }
+        try
+        {
+            var devices = svc.Devices;
+            if (devices.Count == 0)
+            {
+                SyncDevicesText.Text = "";
+            }
+            else
+            {
+                var parts = devices.Select(d =>
+                {
+                    var platform = d.platform == "android" ? "手机" : d.platform == "windows" ? "PC" : d.platform;
+                    var seen = d.lastSeen > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(d.lastSeen).ToLocalTime().ToString("HH:mm") : "";
+                    return $"{(d.name.Length > 0 ? d.name : d.id)}{(platform.Length > 0 ? "（" + platform + "）" : "")}{(seen.Length > 0 ? " · " + seen : "")}";
+                });
+                SyncDevicesText.Text = "已登记设备：" + string.Join(" ｜ ", parts);
+            }
+        }
+        catch { SyncDevicesText.Text = ""; }
+    }
+
+    private void SaveSyncSettings()
+    {
+        var s = AppServices.Store.Settings;
+        s.syncEnabled = SyncEnabledCheck.IsChecked == true;
+        s.syncServerUrl = SyncUrlBox.Text.Trim();
+        s.syncToken = SyncTokenBox.Password.Trim();
+        s.syncDeviceName = SyncDeviceBox.Text.Trim();
+        s.syncCertFingerprint = SyncFpBox.Text.Trim();
+        AppServices.Store.SaveSettings();
+        _syncOverrideText = null;
+        AppServices.Sync.Restart();
+        UpdateSyncStatusUi();
+    }
+
+    private void SyncOption_Click(object sender, RoutedEventArgs e) => SaveSyncSettings();
+
+    private void SyncSave_Click(object sender, RoutedEventArgs e) => SaveSyncSettings();
+
+    private async void SyncTest_Click(object sender, RoutedEventArgs e)
+    {
+        SaveSyncSettings();
+        if (_syncBusy) return;
+        _syncBusy = true;
+        var s = AppServices.Store.Settings;
+        SyncTestButton.IsEnabled = false;
+        UpdateSyncStatusUi("正在测试连接…");
+        try
+        {
+            var msg = await ProgressSyncService.TestConnectionAsync(s.syncServerUrl, s.syncToken, s.syncCertFingerprint);
+            UpdateSyncStatusUi(msg);
+        }
+        catch (Exception ex)
+        {
+            UpdateSyncStatusUi("连接失败：" + ex.Message);
+        }
+        finally
+        {
+            _syncBusy = false;
+            SyncTestButton.IsEnabled = true;
+        }
+    }
+
+    private async void SyncNow_Click(object sender, RoutedEventArgs e)
+    {
+        SaveSyncSettings();
+        if (_syncBusy) return;
+        _syncBusy = true;
+        SyncNowButton.IsEnabled = false;
+        try
+        {
+            var msg = await AppServices.Sync.ManualSyncAsync();
+            UpdateSyncStatusUi(msg);
+        }
+        catch (Exception ex)
+        {
+            UpdateSyncStatusUi("同步失败：" + ex.Message);
+        }
+        finally
+        {
+            _syncBusy = false;
+            SyncNowButton.IsEnabled = true;
+        }
+    }
+
+    /// <summary>沙箱测试入口：直接驱动同步设置保存 / 立即同步 / 测试连接。</summary>
+    internal void TestSaveSyncSettings() => SaveSyncSettings();
+    internal Task<string> TestManualSyncAsync() => AppServices.Sync.ManualSyncAsync();
+    internal string SyncStatusForTest => SyncStatusText.Text;
+    internal string SyncDevicesForTest => SyncDevicesText.Text;
+    internal void TestRefreshSyncStatus() => UpdateSyncStatusUi();
 
     private static Color ParseColor(string? hex, Color fallback)
     {
@@ -166,6 +305,12 @@ public partial class SettingsView : UserControl, INavigationAware
             TtsFollowCheck.IsChecked = s.ttsFollow;
             TtsPreviewStatus.Text = "";
             RefreshTtsList(s.ttsSourceId);
+
+            SyncEnabledCheck.IsChecked = s.syncEnabled;
+            SyncUrlBox.Text = s.syncServerUrl;
+            SyncTokenBox.Password = s.syncToken ?? "";
+            SyncDeviceBox.Text = s.syncDeviceName ?? "";
+            SyncFpBox.Text = s.syncCertFingerprint ?? "";
 
             LoadDataStats();
             VersionText.Text = $"版本 {AppServices.Version} · .NET {Environment.Version} · Windows 原生 WPF 应用";

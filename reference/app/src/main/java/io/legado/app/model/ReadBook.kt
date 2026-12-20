@@ -21,6 +21,8 @@ import io.legado.app.help.book.simulatedTotalChapterNum
 import io.legado.app.help.book.update
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.sync.SyncProgressItem
+import io.legado.app.help.sync.ProgressSyncManager
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.globalExecutor
 import io.legado.app.model.localBook.TextFile
@@ -719,6 +721,7 @@ object ReadBook : CoroutineScope by MainScope() {
                     withContext(Main) {
                         ensureActive()
                         curTextChapter = textChapter
+                        applyPendingSyncPos(book, chapter, textChapter)
                     }
                     callBack?.upMenuView()
                     var available = false
@@ -806,6 +809,7 @@ object ReadBook : CoroutineScope by MainScope() {
                     curTextChapter?.cancelLayout()
                     withContext(Main) {
                         curTextChapter = textChapter
+                        applyPendingSyncPos(book, chapter, textChapter)
                     }
                     callBack?.upMenuView()
                     var available = false
@@ -916,9 +920,70 @@ object ReadBook : CoroutineScope by MainScope() {
                     }
                 }
                 appDb.bookDao.update(book)
+                // 实时进度同步：本机阅读进度变化后上报到 legado-sync（由 ProgressSyncManager 去抖推送）
+                runCatching {
+                    val len = curTextChapter
+                        ?.takeIf { it.chapter.index == durChapterIndex }
+                        ?.let { it.getContent().length } ?: 0
+                    ProgressSyncManager.onLocalSave(book, durChapterPos, len)
+                }.onFailure {
+                    AppLog.put("进度同步上报出错\n$it", it)
+                }
             }.onFailure {
                 AppLog.put("保存书籍阅读进度信息出错\n$it", it)
             }
+        }
+    }
+
+    /**
+     * 应用来自其他设备（手机/PC 实时同步）的阅读进度：换章或定位到远端千分比位置。
+     * 保持远端记录的 durChapterTime，不触发本机回推。
+     */
+    fun applyRemoteProgress(record: SyncProgressItem) {
+        val book = book ?: return
+        val idx = record.chapterIndex.coerceAtLeast(0)
+        if (chapterSize > 0 && idx >= chapterSize) return
+        ProgressSyncManager.putPendingPos(book.bookUrl, idx, record.chapterPos, record.chapterTime)
+        durChapterIndex = idx
+        val curLen = curTextChapter
+            ?.takeIf { it.chapter.index == idx }
+            ?.let { it.getContent().length } ?: 0
+        durChapterPos = ProgressSyncManager.convertPermille(record.chapterPos, curLen)
+        saveRemoteRead(record)
+        clearTextChapter()
+        callBack?.upContent()
+        loadContent(resetPageOffset = true)
+    }
+
+    private fun saveRemoteRead(record: SyncProgressItem) {
+        val book = book ?: return
+        executor.execute {
+            runCatching {
+                book.durChapterIndex = durChapterIndex
+                book.durChapterPos = durChapterPos
+                if (!record.chapterTitle.isNullOrBlank()) {
+                    book.durChapterTitle = record.chapterTitle
+                }
+                book.durChapterTime = record.chapterTime
+                appDb.bookDao.update(book)
+            }.onFailure {
+                AppLog.put("保存远端阅读进度出错\n$it", it)
+            }
+        }
+    }
+
+    /** 章节正文加载完成后，按 pending 千分比位置精确换算 durChapterPos（远端同步写入的位置）。 */
+    private fun applyPendingSyncPos(book: Book, chapter: BookChapter, textChapter: TextChapter) {
+        if (chapter.index != durChapterIndex) return
+        val permille = ProgressSyncManager.peekPendingPermille(book.bookUrl, chapter.index) ?: return
+        val len = textChapter.getContent().length
+        if (len <= 0) return
+        durChapterPos = ProgressSyncManager.convertPermille(permille, len)
+        book.durChapterIndex = durChapterIndex
+        book.durChapterPos = durChapterPos
+        ProgressSyncManager.consumePendingPos(book.bookUrl, chapter.index)
+        executor.execute {
+            runCatching { appDb.bookDao.update(book) }
         }
     }
 

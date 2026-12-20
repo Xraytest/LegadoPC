@@ -6,7 +6,7 @@
 
 **GitHub**：<https://github.com/Xraytest/LegadoPC>
 
-[项目文档](docs/README.md) · [架构说明](docs/ARCHITECTURE.md) · [兼容性说明](docs/COMPATIBILITY.md) · [测试报告](docs/TEST_REPORT.md) · [交付状态](docs/STATUS.md)
+[项目文档](docs/README.md) · [架构说明](docs/ARCHITECTURE.md) · [兼容性说明](docs/COMPATIBILITY.md) · [测试报告](docs/TEST_REPORT.md) · [交付状态](docs/STATUS.md) · [实时同步机制](docs/SYNC.md)
 
 ---
 
@@ -24,7 +24,7 @@
 | --- | --- |
 | ![设置-朗读](docs/screenshots/t10_settings_tts.png) | ![书源编辑](docs/screenshots/d01_source_editor.png) |
 
-> 更多截图见 [docs/misc/legado-pc/screenshots](docs/screenshots)（40 张，均为真实界面离屏渲染）。
+> 更多截图见 [docs/screenshots](docs/screenshots)（43 张，均为真实界面离屏渲染，含 v1.3.0 同步设置与阅读器实时同步）。
 
 ---
 
@@ -37,6 +37,13 @@ Legado PC 是一个面向 Windows 的原生小说阅读器：
 - **朗读（HTTP TTS）**：按句请求用户配置的在线 TTS 服务获取音频并原生播放，**不调用系统语音合成**。
 - **纯原生实现**：界面全部为 WPF 原生控件与 FlowDocument；规则/模板中的 JavaScript 由纯 .NET 的 Jint 解释器执行，与浏览器无关。
 - **不内置任何书源、TTS 服务或内容**（与 Legado 一致，内容来源由用户自行配置）。
+
+### v1.3.0 更新
+
+- **手机版 ↔ PC 版阅读进度实时同步**：通过部署于 ali01 `https://47.114.118.194:18500` 的 legado-sync 同步服务（HTTPS + 证书指纹钉扎 + 同步密钥；服务端源码与部署脚本不随公开仓库分发）与 PC 端 `ProgressSyncService`（启动全量合并 → 去抖 600ms 上传 → `/events` 长轮询秒级接收）。本机翻页/换章后另一端通常 1 秒内自动跳到同一章同一位置并提示来源设备；同一本书按「书名+作者」匹配，冲突按较新阅读时间胜出，不通读/不回推/断网自动追平。
+- 设置页新增「阅读进度实时同步」卡片：启用开关、服务器地址、同步密钥（仅存本机）、设备名称、证书指纹、保存并应用 / 测试连接 / 立即同步、实时状态与已登记设备。
+- **手机版（Android）重构**（`reference/`）：新增 `io.legado.app.help.sync` 包（OkHttp 指纹钉扎客户端 + 长轮询同步管理器）、`ReadBook` 进度上报与远端实时跳转/位置换算、设置页同步分区，并已构建 APK。
+- 新增 10 项 PC 测试（端到端同步 8 + 离屏 UI 2），全量 **68 / 68**（PC）通过（本地完整验证另含部署环境的 13 项同步服务端单元测试）。详见 [docs/SYNC.md](docs/SYNC.md)。
 
 ### v1.2.1 更新
 
@@ -91,6 +98,12 @@ Legado PC 是一个面向 Windows 的原生小说阅读器：
 - 当前朗读句高亮并自动翻页/滚动跟随；读完自动续读下一章；全书读完提示；手动切换章节保持朗读。
 - 逐句预取 + 磁盘缓存（上限 256MB，可清理）、请求失败重试、单句失败跳过并提示、连续 5 次失败停止。
 
+### 阅读进度实时同步（手机版 ↔ PC 版 · legado-sync on ali01）
+
+- 阅读进度（章节索引、章内千分比位置、章节名、进度时间）通过 HTTPS 同步服务实时互通；PC 原生后台 `HttpClient` 长轮询，不引入任何 Web 技术。
+- 设置 →「阅读进度实时同步」：填写同步密钥后即自动连接；手机版在「备份与恢复」设置页同一位置配置相同服务器/密钥即可。
+- 详细机制、协议与手机版说明见 [docs/SYNC.md](docs/SYNC.md)。
+
 ### 替换净化、订阅与设置
 
 - **替换净化**：标题/正文作用域、正则/普通文本、限定与排除范围、测试工具、导入导出；非法正则不影响其他规则。
@@ -101,7 +114,7 @@ Legado PC 是一个面向 Windows 的原生小说阅读器：
 
 ## 下载与运行
 
-1. 解压 `dist/LegadoPC-1.2.1-win-x64.zip`（或使用 `dist/win-x64/` 目录；桌面已创建快捷方式「开源阅读 Legado PC」）。
+1. 解压 `dist/LegadoPC-1.3.0-win-x64.zip`（或使用 `dist/win-x64/` 目录；桌面已创建快捷方式「开源阅读 Legado PC」）。实时同步需要在设置页填写同步密钥（部署时生成，仅保存在本机设置中，不随仓库分发）。
 2. 运行 `LegadoPC.exe`。发布包为**自包含**（已含 .NET 9 运行时），无需安装 .NET 或 Android 环境。
 3. 默认数据目录：`%LOCALAPPDATA%\LegadoPC`；可指定独立目录：
 
@@ -170,13 +183,13 @@ Legado PC 是一个面向 Windows 的原生小说阅读器：
 
 ```powershell
 .\scripts\build.ps1     # 构建 Core、WPF 应用与测试
-.\scripts\test.ps1      # 运行全部 58 项自动测试
+.\scripts\test.ps1      # 运行全部 68 项 PC 自动测试（本地有同步服务端脚本时附带 13 项服务端测试）
 .\scripts\publish.ps1   # 发布自包含 win-x64 到 dist\win-x64 并生成 zip
 ```
 
 ### 测试说明（沙箱约束）
 
-- **58 项**自动测试：规则引擎 18、服务集成 20、HTTP TTS 单元 13、离屏 UI 5、离屏 TTS UI 2。
+- **68 项** PC 自动测试：规则引擎 18、服务集成 20、HTTP TTS 单元 13、实时同步端到端 8、离屏 UI 5、离屏 TTS UI 2、离屏同步 UI 2。同步端到端与离屏同步 UI 共 10 项会在 127.0.0.1 随机端口启动本地 legado-sync 服务进程（需本地部署端脚本，该脚本不随公开仓库分发；缺失时这 10 项自动 Skip），不访问外网。本地完整验证另含部署环境的 13 项同步服务端 Python 单元测试。
 - 全部在测试进程内完成：**不启动桌面程序、不创建可见窗口、不调用用户桌面、不模拟键鼠、不抢占焦点**。
 - UI 测试在 STA 线程以离屏 WPF 可视化树 + `RenderTargetBitmap` 渲染截图并驱动交互逻辑；集成测试仅访问进程内 `127.0.0.1` 测试服务器。
 - 真实音频发声由 WPF `MediaPlayer` 负责，沙箱内以注入的假音频后端验证控制逻辑，未实际出声测试；真实 TTS 服务需用户自行配置。
@@ -190,13 +203,15 @@ legado-pc/
 ├─ src/
 │  ├─ LegadoPC.Core/           # net9.0 核心库：规则引擎/Rule、HTTP、TTS、存储、服务
 │  └─ LegadoPC.App/            # net9.0-windows WPF 应用：视图、对话框、主题、MediaPlayer 后端
-├─ tests/LegadoPC.Core.Tests/  # xUnit：规则/集成/TTS/离屏 UI 测试
-├─ reference/legado-android/   # 上游 Android 源码快照（只读对照，GPL-3.0）
+├─ tests/LegadoPC.Core.Tests/  # xUnit：规则/集成/TTS/实时同步/离屏 UI 测试
+├─ reference/                  # 手机版（Android）源码：上游 CCSSNE/legado 快照 + help/sync 同步重构（GPL-3.0）
 ├─ scripts/                    # build / test / publish 脚本
 ├─ dist/                       # 发布产物（发布脚本生成，不入库）
 ├─ scratch/                    # 临时文件（不入库）
 └─ README.md · LICENSE
 ```
+
+同步服务端源码、部署脚本与服务端测试仅保存在部署环境，不随本公开仓库分发。
 
 详细设计见 [ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 

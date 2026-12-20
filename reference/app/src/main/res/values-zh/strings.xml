@@ -1231,4 +1231,19 @@
     <string name="auto_check_new_backup_t">自动检查新备份</string>
     <string name="auto_check_new_backup_s">打开软件时检查是否有新备份，有新备份时提示是否更新</string>
     <string name="sys_image_picker">系统图片选择器</string>
+    <string name="sync_realtime_set">阅读进度实时同步（legado-sync）</string>
+    <string name="sync_realtime_enabled_t">启用实时同步</string>
+    <string name="sync_realtime_enabled_s">与 PC 版（Legado PC）实时互通每本书读到哪一章、章内位置</string>
+    <string name="sync_realtime_url_t">同步服务器地址</string>
+    <string name="sync_realtime_url_s">https://47.114.118.194:18500</string>
+    <string name="sync_realtime_token_t">同步密钥</string>
+    <string name="sync_realtime_token_s">填写与 PC 版相同的同步密钥（Bearer Token）</string>
+    <string name="sync_realtime_device_t">本机设备名称</string>
+    <string name="sync_realtime_device_s">留空则使用手机型号</string>
+    <string name="sync_realtime_fp_t">服务器证书 SHA-256 指纹</string>
+    <string name="sync_realtime_fp_s">留空则按系统 CA 校验；自签证书需填写</string>
+    <string name="sync_realtime_test_t">测试连接</string>
+    <string name="sync_realtime_sync_t">立即同步</string>
+    <string name="sync_realtime_status_t">同步状态</string>
+    <string name="sync_realtime_status_s">点击刷新当前同步状态</string>
 </resources>

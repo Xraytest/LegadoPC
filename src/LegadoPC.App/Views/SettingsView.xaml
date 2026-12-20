@@ -244,6 +244,65 @@
                 </StackPanel>
             </Border>
 
+            <!-- 阅读进度实时同步 -->
+            <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,0,0,16">
+                <StackPanel>
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock Text="阅读进度实时同步" Style="{StaticResource SectionTitle}" FontSize="15"/>
+                            <TextBlock Style="{StaticResource MutedText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                       Text="通过 HTTPS 连接 legado-sync 同步服务（ali01），在手机 Android 版与 PC 版之间实时同步每本书读到哪一章、章内位置。本机翻页/换章后自动上传，其他设备一有更新立即收到并应用；同一本书按书名+作者匹配，冲突时以较新的阅读时间（chapterTime）为准。"/>
+                        </StackPanel>
+                        <CheckBox x:Name="SyncEnabledCheck" Style="{StaticResource Switch}" Content="启用实时同步" HorizontalAlignment="Right" VerticalAlignment="Top" Click="SyncOption_Click" AutomationProperties.AutomationId="SettingsSyncEnabled"/>
+                    </Grid>
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="220"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="同步服务器地址" Style="{StaticResource CaptionText}" Margin="0,0,0,6"/>
+                            <TextBox x:Name="SyncUrlBox" Style="{StaticResource InputBox}" Tag="https://47.114.118.194:18500" AutomationProperties.AutomationId="SettingsSyncUrlBox"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="本机设备名称（留空用计算机名）" Style="{StaticResource CaptionText}" Margin="0,0,0,6"/>
+                            <TextBox x:Name="SyncDeviceBox" Style="{StaticResource InputBox}" Tag="例如：书房PC" AutomationProperties.AutomationId="SettingsSyncDeviceBox"/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="同步密钥（Bearer Token，仅保存在本机设置）" Style="{StaticResource CaptionText}" Margin="0,0,0,6"/>
+                            <PasswordBox x:Name="SyncTokenBox" Height="36" Padding="10,8" VerticalContentAlignment="Center" Background="{DynamicResource BgSurfaceAlt}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" AutomationProperties.AutomationId="SettingsSyncTokenBox"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="服务器证书 SHA-256 指纹（可留空按系统 CA 校验）" Style="{StaticResource CaptionText}" Margin="0,0,0,6"/>
+                            <TextBox x:Name="SyncFpBox" Style="{StaticResource InputBox}" Tag="DD:04:F5:…" AutomationProperties.AutomationId="SettingsSyncFpBox"/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,14,0,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="SyncSaveButton" Content="保存并应用" Style="{StaticResource AccentButton}" Padding="14,7" FontSize="12.5" Click="SyncSave_Click" AutomationProperties.AutomationId="SettingsSyncSaveButton"/>
+                            <Button x:Name="SyncTestButton" Content="测试连接" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12.5" Margin="8,0,0,0" Click="SyncTest_Click" AutomationProperties.AutomationId="SettingsSyncTestButton"/>
+                            <Button x:Name="SyncNowButton" Content="立即同步" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12.5" Margin="8,0,0,0" Click="SyncNow_Click" AutomationProperties.AutomationId="SettingsSyncNowButton"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Background="{DynamicResource BgSurfaceAlt}" CornerRadius="8" Padding="12,9" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="SyncStatusText" FontSize="12.5" TextWrapping="Wrap" AutomationProperties.AutomationId="SettingsSyncStatusText"/>
+                            <TextBlock x:Name="SyncDevicesText" Style="{StaticResource CaptionText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Text="手机版（Android）在「设置 → 阅读进度同步」中填写相同的服务器地址、同步密钥与证书指纹后即可互通；同步服务不保存书源、正文或书架，只保存每本书的章节索引、章内千分比位置与进度时间。"/>
+                </StackPanel>
+            </Border>
+
             <!-- 数据与备份 -->
             <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,0,0,16">
                 <StackPanel>

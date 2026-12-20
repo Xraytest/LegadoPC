@@ -10,3 +10,11 @@ obj/
 # OS
 Thumbs.db
 .DS_Store
+
+/scratch/tools/
+# 同步服务端仅在本地部署目录保存，不上传公开仓库
+/server/
+/reference/.gradle/
+/reference/local.properties
+/reference/build/
+/reference/modules/*/build/

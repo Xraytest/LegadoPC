@@ -79,6 +79,12 @@
 - **全屏**：Win32 `MonitorFromWindow/GetMonitorInfo` 获取当前显示器像素边界并换算 DIP，配合 `WindowChrome` 实现无边框全屏。
 - **点击切页与阅读菜单（v1.2.0）**：在 `ContentArea` 上用 Preview 鼠标事件做命中判定（不依赖覆盖层，不遮挡错误面板/滚动条，且可通过 8 DIP 位移阈值区分单击与拖选）：`PreviewMouseLeftButtonDown/Up` 记录并判定有效单击（排除 Button/ScrollBar/TextBox 等交互控件与双击），`HandleContentTap(x,width)` 按横向比例分区——左 30% 上一页、右 30% 下一页（滚动模式改为上下翻一屏），中部 40% 打开/关闭 `ReaderMenuOverlay`；抽屉打开时点击正文仅收起抽屉。`PreviewMouseRightButtonUp` 在正文区域切换同一菜单并屏蔽默认右键菜单。阅读菜单为居中卡片 + 半透明遮罩（`Panel.ZIndex=20`，点击遮罩关闭、卡片阻止冒泡、`Esc`/`M` 关闭，卡片最大高度随窗口自适应并可滚动）。v1.2.1 重做样式为分区布局：头部（图标/标题/书名·章节·章进度·本章百分比）、常用操作 4×2 磁贴（目录、书签列表、添加/移除书签、阅读设置、切换主题、全屏、缓存后续、返回书架）、章节（上一章/下一章宽按钮）、**朗读（HTTP TTS 服务）控制区**（实时状态行、服务下拉框、开始/暂停/继续、上一句、下一句、停止、定时、语速 −/+ 及 speakSpeed 说明）、底部操作提示。朗读控制区操作时菜单保持打开，状态经 `UpdateReaderMenuTts` 随 `UpdateTtsUi`/进度回调实时同步；切换服务会以当前阅读位置重启朗读；顶栏 `⋯` 按钮与快捷键 `M` 也可切换菜单。
 
+## 4b. 阅读进度实时同步（v1.3.0）
+
+- **服务端（ali01 外部服务）**：部署于 ali01 `https://47.114.118.194:18500` 的 legado-sync 同步服务（HTTPS + 自签证书指纹钉扎 + Bearer 密钥；源码与部署脚本不随公开仓库分发）：`/progress` 快照/推送（按 `chapterTime` 新者胜出）、`/events` 长轮询（更新即时唤醒）、`/status`、`/health`；记录以 `sha1(NFC(去空白小写(书名))|NFC(去空白小写(作者)))` 为键，`chapterPos` 统一为章内千分比 0..1000。
+- **PC 端** `LegadoPC.Core.Sync`：`ProgressSyncClient`（HttpClient、证书 SHA-256 指纹钉扎、Bearer、长轮询）+ `ProgressSyncService`（启动快照合并、仅推送服务端缺失或本机更新的书、长轮询循环、去抖 600ms 推送、指数退避重连、`ManualSyncAsync`/`TestConnectionAsync`、自设备记录跳过）。`ReaderWindow` 在翻页/滚动/进度条/TTS 跟随/换章/关闭时 `NotifyLocalProgress`；订阅 `RemoteProgressApplied` 后同章调用 `ApplyRemotePermille` 跳到最近页、换章走 `LoadChapterAsync`（保留远端 `chapterTime`、`_restoreKeepsTime` 防止恢复计时被刷新）并 Toast 提示；打开书时不刷新 `durChapterTime`，应用远端进度时不回推。`MainWindow` 收到远端进度更新后刷新书架；`SettingsView` 新增「阅读进度实时同步」卡片。
+- **手机版（Android，`reference/`）**：`help/sync/ProgressSyncClient`（OkHttp + X509 指纹钉扎 TrustManager）与 `ProgressSyncManager`（长轮询循环/去抖推送/快照合并/pending 千分比持久化）；`ReadBook.saveRead` 落盘后上报（`durChapterPos` 字符偏移 ÷ 章节正文长度 → 千分比），`applyRemoteProgress` 应用远端换章/定位，`applyPendingSyncPos` 在章节排版前把千分比换算为字符偏移；`BackupConfigFragment` 设置页新增同步分区。详见 `SYNC.md`。
+
 ## 5. 界面与验证
 
 - 全部视图基于 WPF 原生控件与自定义 `ControlTemplate`（按钮、输入框、下拉框、开关、胶囊筛选、菜单、提示），无第三方 UI 库、无 Web 内容。

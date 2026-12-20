@@ -34,6 +34,7 @@ public partial class App : Application
         {
             AppServices.Initialize(dataDir);
             ThemeManager.Apply(AppServices.Store.Settings.theme);
+            try { AppServices.StartSync(); } catch { }
             try
             {
                 SystemEvents.UserPreferenceChanged += (_, args) =>

@@ -16,6 +16,7 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import io.legado.app.R
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.EventBus
 import io.legado.app.constant.PreferKey
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.AppWebDav
@@ -26,6 +27,8 @@ import io.legado.app.help.storage.Backup
 import io.legado.app.help.storage.BackupConfig
 import io.legado.app.help.storage.ImportOldData
 import io.legado.app.help.storage.Restore
+import io.legado.app.help.sync.ProgressSyncClient
+import io.legado.app.help.sync.ProgressSyncManager
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.lib.permission.Permissions
@@ -40,6 +43,7 @@ import io.legado.app.utils.applyTint
 import io.legado.app.utils.checkWrite
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.isContentScheme
+import io.legado.app.utils.observeEvent
 import io.legado.app.utils.launch
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.showDialogFragment
@@ -115,6 +119,13 @@ class BackupConfigFragment : PreferenceFragment(),
                 editText.setSelection(editText.text.length)
             }
         }
+        findPreference<EditTextPreference>(PreferKey.syncRealtimeToken)?.let {
+            it.setOnBindEditTextListener { editText ->
+                editText.inputType =
+                    InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_CLASS_TEXT
+                editText.setSelection(editText.text.length)
+            }
+        }
         findPreference<EditTextPreference>(PreferKey.webDavDir)?.let {
             it.setOnBindEditTextListener { editText ->
                 editText.text = AppConfig.webDavDir?.toEditable()
@@ -133,6 +144,11 @@ class BackupConfigFragment : PreferenceFragment(),
         upPreferenceSummary(PreferKey.webDavDir, AppConfig.webDavDir)
         upPreferenceSummary(PreferKey.webDavDeviceName, AppConfig.webDavDeviceName)
         upPreferenceSummary(PreferKey.backupPath, getPrefString(PreferKey.backupPath))
+        upPreferenceSummary(PreferKey.syncRealtimeUrl, ProgressSyncManager.serverUrl())
+        upPreferenceSummary(PreferKey.syncRealtimeToken, ProgressSyncManager.token())
+        upPreferenceSummary(PreferKey.syncRealtimeDeviceName, ProgressSyncManager.deviceName())
+        upPreferenceSummary(PreferKey.syncRealtimeCertFp, ProgressSyncManager.certFingerprint())
+        upSyncStatus(ProgressSyncManager.statusText)
         findPreference<io.legado.app.lib.prefs.Preference>("web_dav_restore")
             ?.onLongClick {
                 restoreFromLocal()
@@ -144,6 +160,9 @@ class BackupConfigFragment : PreferenceFragment(),
         super.onViewCreated(view, savedInstanceState)
         activity?.setTitle(R.string.backup_restore)
         preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
+        observeEvent<String>(EventBus.SYNC_STATUS) {
+            upSyncStatus(it)
+        }
         listView.setEdgeEffectColor(primaryColor)
         activity?.addMenuProvider(this, viewLifecycleOwner)
         if (!LocalConfig.backupHelpVersionIsLast) {
@@ -185,6 +204,22 @@ class BackupConfigFragment : PreferenceFragment(),
             }
 
             PreferKey.webDavDeviceName -> upPreferenceSummary(key, getPrefString(key))
+            PreferKey.syncRealtimeEnabled,
+            PreferKey.syncRealtimeUrl,
+            PreferKey.syncRealtimeToken,
+            PreferKey.syncRealtimeDeviceName,
+            PreferKey.syncRealtimeCertFp -> listView.post {
+                upPreferenceSummary(key, appCtx.getPrefString(key))
+                ProgressSyncManager.restart()
+                upSyncStatus(ProgressSyncManager.statusText)
+            }
+        }
+    }
+
+    private fun upSyncStatus(text: String) {
+        val preference = findPreference<Preference>("syncRealtimeStatus") ?: return
+        listView.post {
+            preference.summary = text.ifBlank { getString(R.string.sync_realtime_status_s) }
         }
     }
 
@@ -212,6 +247,18 @@ class BackupConfigFragment : PreferenceFragment(),
                     preference.summary = "*".repeat(value.length)
                 }
 
+            PreferKey.syncRealtimeUrl ->
+                preference.summary = if (value.isNullOrBlank()) ProgressSyncClient.DEFAULT_SERVER_URL else value
+
+            PreferKey.syncRealtimeToken ->
+                preference.summary = if (value.isNullOrEmpty()) getString(R.string.sync_realtime_token_s) else "*".repeat(value.length)
+
+            PreferKey.syncRealtimeDeviceName ->
+                preference.summary = if (value.isNullOrBlank()) ProgressSyncManager.deviceName() else value
+
+            PreferKey.syncRealtimeCertFp ->
+                preference.summary = if (value.isNullOrBlank()) getString(R.string.sync_realtime_fp_s) else value
+
             PreferKey.webDavDir -> preference.summary = when (value) {
                 null -> "legado"
                 else -> value
@@ -236,8 +283,45 @@ class BackupConfigFragment : PreferenceFragment(),
             "web_dav_backup" -> backup()
             "web_dav_restore" -> restore()
             "import_old" -> restoreOld.launch()
+            "syncRealtimeTest" -> testRealtimeSync()
+            "syncRealtimeSyncNow" -> manualRealtimeSync()
+            "syncRealtimeStatus" -> upSyncStatus(ProgressSyncManager.statusText)
         }
         return super.onPreferenceTreeClick(preference)
+    }
+
+    private fun testRealtimeSync() {
+        val url = ProgressSyncManager.serverUrl()
+        val token = ProgressSyncManager.token()
+        val fp = ProgressSyncManager.certFingerprint()
+        progressDialog("正在测试连接…")
+        Coroutine.async {
+            ProgressSyncManager.testConnection(url, token, fp)
+        }.onSuccess {
+            waitDialog.dismiss()
+            appCtx.toastOnUi(it)
+        }.onError {
+            waitDialog.dismiss()
+            appCtx.toastOnUi("连接失败：${it.message}")
+        }
+    }
+
+    private fun manualRealtimeSync() {
+        progressDialog("正在同步…")
+        Coroutine.async {
+            ProgressSyncManager.manualSync()
+        }.onSuccess {
+            waitDialog.dismiss()
+            appCtx.toastOnUi(it)
+        }.onError {
+            waitDialog.dismiss()
+            appCtx.toastOnUi("同步失败：${it.message}")
+        }
+    }
+
+    private fun progressDialog(text: String) {
+        waitDialog.setText(text)
+        if (!waitDialog.isShowing) waitDialog.show()
     }
 
     /**

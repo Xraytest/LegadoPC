@@ -1233,4 +1233,19 @@
     <string name="auto_check_new_backup_t">自动检查新备份</string>
     <string name="auto_check_new_backup_s">打开软件时检查是否有新备份，有新备份时提示是否更新</string>
     <string name="sys_image_picker">系统图片选择器</string>
+    <string name="sync_realtime_set">Realtime reading progress sync (legado-sync)</string>
+    <string name="sync_realtime_enabled_t">Enable realtime sync</string>
+    <string name="sync_realtime_enabled_s">Sync chapter and in-chapter position of every book with Legado PC in realtime</string>
+    <string name="sync_realtime_url_t">Sync server URL</string>
+    <string name="sync_realtime_url_s">https://47.114.118.194:18500</string>
+    <string name="sync_realtime_token_t">Sync token</string>
+    <string name="sync_realtime_token_s">Same Bearer token as configured in Legado PC</string>
+    <string name="sync_realtime_device_t">Device name</string>
+    <string name="sync_realtime_device_s">Leave empty to use the phone model</string>
+    <string name="sync_realtime_fp_t">Server certificate SHA-256 fingerprint</string>
+    <string name="sync_realtime_fp_s">Leave empty to use system CAs; required for self-signed certificates</string>
+    <string name="sync_realtime_test_t">Test connection</string>
+    <string name="sync_realtime_sync_t">Sync now</string>
+    <string name="sync_realtime_status_t">Sync status</string>
+    <string name="sync_realtime_status_s">Tap to refresh the current sync status</string>
 </resources>

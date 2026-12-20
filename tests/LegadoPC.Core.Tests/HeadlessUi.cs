@@ -52,6 +52,7 @@ public static class HeadlessUi
                 {
                     var app = new LegadoPC.App.App();
                     app.InitializeComponent();
+                    app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                     _dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
                     SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(_dispatcher));
                     ready.Set();
